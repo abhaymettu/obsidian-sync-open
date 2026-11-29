@@ -1,0 +1,111 @@
+import { describe, expect, it } from "vitest";
+import type { App } from "obsidian";
+import { Events, Platform } from "./obsidian-stub";
+import { ObsidianHost, paneArg } from "../src/host";
+import { parseTarget } from "../src/target";
+
+const stubEvents = (o: unknown) => o as Events;
+
+function fakeApp(opts: { files?: string[]; sync?: unknown; linkDest?: string | null } = {}) {
+	const vault = Object.assign(new Events(), {
+		files: new Set(opts.files ?? []),
+		getFileByPath(p: string) {
+			return this.files.has(p) ? { path: p } : null;
+		},
+	});
+	const metadataCache = Object.assign(new Events(), {
+		getFirstLinkpathDest: (lp: string) => (opts.linkDest ? { path: opts.linkDest, lp } : null),
+		getFileCache: () => null,
+	});
+	const internalPlugins = opts.sync === undefined ? undefined : { getEnabledPluginById: (id: string) => (id === "sync" ? opts.sync : null) };
+	return { app: { vault, metadataCache, internalPlugins } as unknown as App, vault, metadataCache };
+}
+
+describe("ObsidianHost.resolve", () => {
+	it("prefers the exact path, then path.md, then link resolution", () => {
+		const { app } = fakeApp({ files: ["A/N.md"], linkDest: "Elsewhere/N.md" });
+		const h = new ObsidianHost(app);
+		expect(h.resolve(parseTarget("A/N"))?.path).toBe("A/N.md");
+		expect(h.resolve(parseTarget("N"))?.path).toBe("Elsewhere/N.md");
+		expect(new ObsidianHost(fakeApp().app).resolve(parseTarget("N"))).toBe(null);
+	});
+});
+
+describe("ObsidianHost.watch", () => {
+	it("hears create, rename and a finished index pass, and removes every ref", () => {
+		const sync = new Events();
+		const { app, vault, metadataCache } = fakeApp({ sync });
+		const heard: (string | null)[] = [];
+		const off = new ObsidianHost(app).watch((p) => heard.push(p));
+		expect(stubEvents(vault).refs.size).toBe(2);
+		expect(stubEvents(metadataCache).refs.size).toBe(1);
+		expect(sync.refs.size).toBe(1);
+		vault.trigger("create", { path: "A.md" });
+		vault.trigger("rename", { path: "B.md" }, "tmp");
+		metadataCache.trigger("resolved");
+		sync.trigger("status-change");
+		expect(heard).toEqual(["A.md", "B.md", null, null]);
+		off();
+		off();
+		expect(stubEvents(vault).refs.size + stubEvents(metadataCache).refs.size + sync.refs.size).toBe(0);
+	});
+
+	it("works without Obsidian Sync, and with a Sync object of an unknown shape", () => {
+		for (const sync of [undefined, null, {}, { on: 1 }, { on: () => ({}) }]) {
+			const { app, vault } = fakeApp({ sync });
+			const off = new ObsidianHost(app).watch(() => undefined);
+			expect(stubEvents(vault).refs.size).toBe(2);
+			off();
+			expect(stubEvents(vault).refs.size).toBe(0);
+		}
+		const throwing = { vault: new Events(), metadataCache: new Events(), get internalPlugins(): never { throw new Error("private API moved"); } };
+		const off = new ObsidianHost(throwing as unknown as App).watch(() => undefined);
+		off();
+		expect(throwing.vault.refs.size).toBe(0);
+	});
+});
+
+describe("ObsidianHost.watchIndex", () => {
+	it("calls back for its own file only and unsubscribes", () => {
+		const { app, metadataCache } = fakeApp();
+		let n = 0;
+		const off = new ObsidianHost(app).watchIndex({ path: "A.md" } as never, () => n++);
+		metadataCache.trigger("changed", { path: "B.md" });
+		metadataCache.trigger("changed", { path: "A.md" });
+		expect(n).toBe(1);
+		off();
+		expect(stubEvents(metadataCache).refs.size).toBe(0);
+	});
+});
+
+describe("paneArg", () => {
+	it("maps panes, with no windows on mobile", () => {
+		expect(paneArg("current")).toBe(false);
+		expect(paneArg("tab")).toBe("tab");
+		expect(paneArg("window")).toBe("window");
+		Platform.isMobile = true;
+		expect(paneArg("window")).toBe("tab");
+		Platform.isMobile = false;
+	});
+});
+
+describe("ObsidianHost.open", () => {
+	it("opens the resolved file itself, never by link text (which can create an empty note)", async () => {
+		const calls: unknown[] = [];
+		const leaf = { openFile: (f: unknown, s: unknown) => (calls.push(["openFile", f, s]), Promise.resolve()) };
+		const workspace = {
+			getLeaf: (p: unknown) => (calls.push(["getLeaf", p]), leaf),
+			openLinkText: () => Promise.reject(new Error("openLinkText creates a note when its link index lags")),
+		};
+		const app = { workspace } as unknown as App;
+		const file = { path: "Daily/Second.md" };
+		await new ObsidianHost(app).open(file as never, "", "current");
+		await new ObsidianHost(app).open(file as never, "#Today", "tab");
+		expect(calls).toEqual([
+			["getLeaf", false],
+			["openFile", file, { active: true }],
+			["getLeaf", "tab"],
+			["openFile", file, { active: true, eState: { subpath: "#Today" } }],
+		]);
+	});
+});

@@ -1,0 +1,252 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { Waiter, type Outcome } from "../src/waiter";
+import { FakeHost, req } from "./fake-host";
+
+let host: FakeHost;
+let w: Waiter<{ path: string }>;
+const flush = () => vi.advanceTimersByTimeAsync(0);
+
+beforeEach(() => {
+	vi.useFakeTimers();
+	host = new FakeHost();
+	w = new Waiter(host, { recheckMs: 1000, indexWaitMs: 3000, showWaiting: true });
+});
+afterEach(() => {
+	vi.useRealTimers();
+});
+
+/** Nothing left behind: no vault or index listeners, no timers, no notice still up. */
+function expectClean() {
+	expect(host.listeners()).toBe(0);
+	expect(vi.getTimerCount()).toBe(0);
+	expect(host.visibleNotices()).toEqual([]);
+	expect(w.waiting).toBe(false);
+}
+
+describe("note already on the device", () => {
+	it("opens at once, with no notice and no wait", async () => {
+		host.files.add("Daily/Brief.md");
+		host.indexedPaths.add("Daily/Brief.md");
+		const out = await w.request(req("Daily/Brief"));
+		expect(out).toBe("opened");
+		expect(host.opened).toEqual([{ path: "Daily/Brief.md", subpath: "", pane: "current", indexed: true }]);
+		expect(host.notices).toEqual([]);
+		expectClean();
+	});
+
+	it("takes the path with or without .md", async () => {
+		host.files.add("A/Note.md");
+		expect(await w.request(req("A/Note.md"))).toBe("opened");
+		expect(await w.request(req("A/Note"))).toBe("opened");
+		expect(host.opened.map((o) => o.path)).toEqual(["A/Note.md", "A/Note.md"]);
+	});
+
+	it("keeps a #heading and a #^block subpath", async () => {
+		host.files.add("N.md");
+		host.indexedPaths.add("N.md");
+		await w.request(req("N#Plan"));
+		await w.request(req("N#^ab12"));
+		expect(host.opened.map((o) => o.subpath)).toEqual(["#Plan", "#^ab12"]);
+	});
+});
+
+describe("note not synced yet", () => {
+	it("waits, then opens it the moment a create event brings it", async () => {
+		const p = w.request(req("Daily/Brief"));
+		expect(host.visibleNotices()).toEqual(["Waiting for sync: Brief"]);
+		expect(host.opened).toEqual([]);
+		await vi.advanceTimersByTimeAsync(2500);
+		expect(host.opened).toEqual([]);
+		host.arrive("Daily/Brief.md");
+		expect(await p).toBe("arrived");
+		expect(host.opened.map((o) => o.path)).toEqual(["Daily/Brief.md"]);
+		expectClean();
+	});
+
+	it("opens it when a sync tool renames a temp file into place", async () => {
+		const p = w.request(req("Daily/Brief"));
+		host.arrive("Daily/.Brief.md.tmp-81", { indexed: false });
+		await flush();
+		expect(host.opened).toEqual([]);
+		host.rename("Daily/.Brief.md.tmp-81", "Daily/Brief.md");
+		expect(await p).toBe("arrived");
+		expect(host.opened.map((o) => o.path)).toEqual(["Daily/Brief.md"]);
+		expectClean();
+	});
+
+	it("ignores unrelated files arriving during the wait", async () => {
+		const p = w.request(req("Daily/Brief"));
+		const resolve = vi.spyOn(host, "resolve");
+		host.arrive("Other/Thing.md");
+		host.arrive("Daily/Briefing.md");
+		expect(resolve).not.toHaveBeenCalled();
+		host.arrive("Daily/Brief.md");
+		expect(await p).toBe("arrived");
+	});
+
+	it("finds a file that came without a vault event, on the once-a-second re-check", async () => {
+		const p = w.request(req("Brief"));
+		host.files.add("Daily/Brief.md");
+		host.indexedPaths.add("Daily/Brief.md");
+		await vi.advanceTimersByTimeAsync(1000);
+		expect(await p).toBe("arrived");
+		expect(host.opened.map((o) => o.path)).toEqual(["Daily/Brief.md"]);
+		expectClean();
+	});
+
+	it("waits for a new file's headings before jumping to #heading", async () => {
+		const p = w.request(req("Daily/Brief#Today"));
+		host.arrive("Daily/Brief.md", { indexed: false });
+		await vi.advanceTimersByTimeAsync(500);
+		expect(host.opened).toEqual([]);
+		host.index("Daily/Brief.md");
+		expect(await p).toBe("arrived");
+		expect(host.opened).toEqual([{ path: "Daily/Brief.md", subpath: "#Today", pane: "current", indexed: true }]);
+		expectClean();
+	});
+
+	it("opens at the heading anyway if indexing takes longer than 3 s", async () => {
+		const p = w.request(req("Daily/Brief#Today"));
+		host.arrive("Daily/Brief.md", { indexed: false });
+		await vi.advanceTimersByTimeAsync(3000);
+		expect(await p).toBe("arrived");
+		expect(host.opened[0]).toMatchObject({ subpath: "#Today", indexed: false });
+		expectClean();
+	});
+
+	it("does not wait for indexing when there is no subpath", async () => {
+		const p = w.request(req("Daily/Brief"));
+		host.arrive("Daily/Brief.md", { indexed: false });
+		expect(await p).toBe("arrived");
+	});
+});
+
+describe("timeout", () => {
+	it("gives one clear notice and removes every listener and timer", async () => {
+		const p = w.request(req("Daily/Brief", { timeoutMs: 5000 }));
+		await vi.advanceTimersByTimeAsync(5000);
+		expect(await p).toBe("timeout");
+		expect(host.opened).toEqual([]);
+		expect(host.created).toEqual([]);
+		expect(host.notices.map((n) => n.message)).toEqual(["Waiting for sync: Brief", "Still not synced after 5 s: Brief"]);
+		expectClean();
+		host.arrive("Daily/Brief.md");
+		await flush();
+		expect(host.opened).toEqual([]);
+	});
+
+	it("creates the note only when the link asks and only after the wait", async () => {
+		const p = w.request(req("Inbox/New", { timeoutMs: 5000, create: true }));
+		await vi.advanceTimersByTimeAsync(4999);
+		expect(host.created).toEqual([]);
+		await vi.advanceTimersByTimeAsync(1);
+		expect(await p).toBe("created");
+		expect(host.created).toEqual(["Inbox/New.md"]);
+		expect(host.opened.map((o) => o.path)).toEqual(["Inbox/New.md"]);
+		expectClean();
+	});
+
+	it("never creates a note by default", async () => {
+		const p = w.request(req("Inbox/New", { timeoutMs: 1000 }));
+		await vi.advanceTimersByTimeAsync(1000);
+		await p;
+		expect(host.created).toEqual([]);
+	});
+});
+
+describe("one wait at a time", () => {
+	it("a newer link replaces the earlier wait", async () => {
+		const first = w.request(req("A"));
+		const second = w.request(req("B"));
+		expect(await first).toBe("superseded");
+		expect(host.visibleNotices()).toEqual(["Waiting for sync: B"]);
+		host.arrive("A.md");
+		await flush();
+		expect(host.opened).toEqual([]);
+		host.arrive("B.md");
+		expect(await second).toBe("arrived");
+		expect(host.opened.map((o) => o.path)).toEqual(["B.md"]);
+		expectClean();
+	});
+
+	it("a newer link that resolves at once still ends the earlier wait", async () => {
+		host.files.add("B.md");
+		const first = w.request(req("A"));
+		expect(await w.request(req("B"))).toBe("opened");
+		expect(await first).toBe("superseded");
+		expectClean();
+	});
+
+	it("a newer link during the heading wait drops the older open", async () => {
+		const first = w.request(req("A#H"));
+		host.arrive("A.md", { indexed: false });
+		await flush();
+		host.files.add("B.md");
+		await w.request(req("B"));
+		expect(await first).toBe("superseded");
+		host.index("A.md");
+		await flush();
+		expect(host.opened.map((o) => o.path)).toEqual(["B.md"]);
+		expectClean();
+	});
+});
+
+describe("cancel", () => {
+	it("clicking the waiting notice stops the wait", async () => {
+		const p = w.request(req("A"));
+		host.notices[0].click?.();
+		expect(await p).toBe("cancelled");
+		expectClean();
+		host.arrive("A.md");
+		await flush();
+		expect(host.opened).toEqual([]);
+	});
+
+	it("stop() ends it, and is a no-op when nothing waits", async () => {
+		const p = w.request(req("A"));
+		expect(w.waitingFor).toBe("A");
+		expect(w.stop()).toBe(true);
+		expect(await p).toBe("cancelled");
+		expect(w.stop()).toBe(false);
+		expectClean();
+	});
+
+	it("the homepage or last note opening during a cold start does not cancel the wait", async () => {
+		// On a cold start Obsidian (or a homepage plugin) opens its own note while the link waits.
+		// The waiter does not watch file-open or leaf changes, so that cannot end the wait.
+		const p = w.request(req("Daily/Brief"));
+		host.files.add("Home.md");
+		await host.open({ path: "Home.md" }, "", "current");
+		await vi.advanceTimersByTimeAsync(3000);
+		expect(w.waiting).toBe(true);
+		host.arrive("Daily/Brief.md");
+		expect(await p).toBe("arrived");
+		expect(host.opened.map((o) => o.path)).toEqual(["Home.md", "Daily/Brief.md"]);
+	});
+});
+
+describe("options", () => {
+	it("no waiting notice when turned off; the timeout notice still shows", async () => {
+		w.setOptions({ showWaiting: false });
+		const p = w.request(req("A", { timeoutMs: 2000 }));
+		expect(host.notices).toEqual([]);
+		await vi.advanceTimersByTimeAsync(2000);
+		expect(await p).toBe("timeout");
+		expect(host.notices.map((n) => n.message)).toEqual(["Still not synced after 2 s: A"]);
+	});
+
+	it("passes the pane through", async () => {
+		host.files.add("A.md");
+		await w.request(req("A", { pane: "split" }));
+		expect(host.opened[0].pane).toBe("split");
+	});
+
+	it("an open that throws ends the wait with one notice", async () => {
+		host.files.add("A.md");
+		host.open = () => Promise.reject(new Error("no leaf"));
+		const out: Outcome = await w.request(req("A"));
+		expect(out).toBe("failed");
+		expect(host.notices.map((n) => n.message)).toEqual(["Could not open A: no leaf"]);
+		expectClean();
+	});
+});
