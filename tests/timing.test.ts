@@ -33,10 +33,18 @@ describe("Timeline", () => {
 		expect(tl.text()).not.toContain("opened");
 	});
 
-	it("keeps at most 16 steps", () => {
-		const tl = new Timeline(() => 1);
+	it("keeps the first 12 Sync status changes and every other step", () => {
+		let t = 0;
+		const tl = new Timeline(() => t);
 		tl.start();
+		tl.mark("waiting");
 		for (let i = 0; i < 40; i++) tl.mark("sync status");
-		expect(tl.text().split("\n").filter((l) => l.startsWith("sync status"))).toHaveLength(15);
+		t = 9000;
+		tl.mark("found");
+		tl.mark("opened");
+		const text = tl.text();
+		expect(text.split("\n").filter((l) => l.startsWith("sync status"))).toHaveLength(12);
+		expect(text).toContain("found");
+		expect(text).toContain("link to open: 9000 ms");
 	});
 });

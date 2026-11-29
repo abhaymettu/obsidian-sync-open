@@ -64,8 +64,8 @@ export function parseParams(params: Record<string, string | undefined>, defaults
 	const target = parseTarget(file);
 	if (!target.linkpath) return "This link has no file to open.";
 	// heading= wins over block=. Either may carry the # or #^ a link would have.
-	const heading = params.heading?.replace(/^#+/, "").trim();
-	const block = params.block?.trim().replace(/^#?\^?/, "");
+	const heading = params.heading?.trim().replace(/^#+/, "").trim();
+	const block = params.block?.trim().replace(/^#?\^?/, "").trim();
 	if (!target.subpath && heading) target.subpath = `#${heading}`;
 	if (!target.subpath && block) target.subpath = `#^${block}`;
 

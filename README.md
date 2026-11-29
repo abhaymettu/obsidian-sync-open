@@ -43,7 +43,7 @@ Any tool that writes into the vault folder works: Obsidian Sync, iCloud Drive, S
 | Copy link that waits for sync | copies a `sync-open` link to the active note |
 | Copy link to the current heading that waits for sync | the same, at the heading above the cursor |
 | Stop waiting for a linked note | ends a wait |
-| Copy timing of the last link | copies when the last link arrived, when the workspace was ready, each Sync status change, and when the note was found and opened, in ms since Obsidian started |
+| Copy timing of the last link | copies when the last link arrived, when the workspace was ready, the first 12 Sync status changes, and when the note was found and opened, in ms since Obsidian started |
 
 ## Settings
 

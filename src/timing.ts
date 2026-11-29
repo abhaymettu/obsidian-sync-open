@@ -1,3 +1,5 @@
+const SYNC_STATUS = "sync status";
+
 /** When each step of the last link happened, so a slow open can be read off the device. Pure; no Obsidian imports. */
 export class Timeline {
 	private loadedAt: number | null = null;
@@ -16,8 +18,9 @@ export class Timeline {
 	}
 
 	mark(step: string): void {
-		// Sync can report many status changes in a long wait; the first few tell the story.
-		if (this.marks.length === 0 || this.marks.length >= 16) return;
+		if (this.marks.length === 0) return;
+		// Sync can report many status changes in a long wait; the first 12 tell the story. Every other step is kept.
+		if (step === SYNC_STATUS && this.marks.filter(([s]) => s === SYNC_STATUS).length >= 12) return;
 		this.marks.push([step, this.now()]);
 	}
 

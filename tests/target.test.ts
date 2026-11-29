@@ -71,6 +71,8 @@ describe("parseParams", () => {
 		expect((parseParams({ file: "A", heading: "## Today" }, D) as { target: unknown }).target).toEqual({ linkpath: "A", subpath: "#Today" });
 		expect((parseParams({ file: "A", block: "#^ab12" }, D) as { target: unknown }).target).toEqual({ linkpath: "A", subpath: "#^ab12" });
 		expect((parseParams({ file: "A", heading: "#" }, D) as { target: unknown }).target).toEqual({ linkpath: "A", subpath: "" });
+		expect((parseParams({ file: "A", heading: " #Today" }, D) as { target: unknown }).target).toEqual({ linkpath: "A", subpath: "#Today" });
+		expect((parseParams({ file: "A", block: "#^ ab12" }, D) as { target: unknown }).target).toEqual({ linkpath: "A", subpath: "#^ab12" });
 	});
 });
 
