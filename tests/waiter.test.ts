@@ -305,6 +305,17 @@ describe("cancel", () => {
 });
 
 describe("options", () => {
+	it("reports each step of a link for the timing command", async () => {
+		const steps: string[] = [];
+		w.setOptions({ onStep: (s) => steps.push(s) });
+		const p = w.request(req("Daily/Brief#Today"));
+		host.arrive("Daily/Brief.md", { indexed: false });
+		await vi.advanceTimersByTimeAsync(250);
+		host.index("Daily/Brief.md");
+		expect(await p).toBe("arrived");
+		expect(steps).toEqual(["waiting", "found", "opened", "indexed", "revealed"]);
+	});
+
 	it("no waiting notice when turned off; the timeout notice still shows", async () => {
 		w.setOptions({ showWaiting: false });
 		const p = w.request(req("A", { timeoutMs: 2000 }));

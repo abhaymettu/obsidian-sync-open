@@ -34,7 +34,7 @@ export interface Host<F> {
 export type Outcome = "opened" | "arrived" | "created" | "timeout" | "cancelled" | "superseded" | "failed";
 
 /** The steps of one link, for the timing command. */
-export type Step = "waiting" | "found" | "opened" | "revealed";
+export type Step = "waiting" | "found" | "indexed" | "opened" | "revealed";
 
 export interface WaiterOptions {
 	/** Backstop re-check while waiting, for sync tools that write without a vault event. Ramps up to it from RAMP_MS. */
@@ -179,7 +179,10 @@ export class Waiter<F> {
 				resolve(ok);
 			};
 			const cancel = () => done(false);
-			const off = host.watchIndex(file, () => done(true));
+			const off = host.watchIndex(file, () => {
+				this.options.onStep?.("indexed");
+				done(true);
+			});
 			const to = host.timers.setTimeout(cancel, ms);
 			p.disposers.push(cancel);
 		});
