@@ -3,7 +3,7 @@
 An `obsidian://sync-open` link opens a note that has not reached the device yet. The link waits for the sync tool to deliver the note, then opens it at the linked heading or block. The core `obsidian://open` link resolves once, when it arrives, and fails with *File not found*.
 
 <p align="center">
-  <img src="docs/before-after.png" alt="Two Obsidian windows. Left, obsidian://open: a File not found notice, and the note appears in the sidebar a second later without opening. Right, obsidian://sync-open: a Waiting for sync notice, then the note opens at its Today heading." width="760">
+  <img src="docs/before-after.png" alt="Obsidian on two phones, captured from the real app. Left, obsidian://open: a File not found notice, and Home stays open after the note syncs. Right, obsidian://sync-open: a Waiting for sync notice, then the note opens at its Today heading." width="760">
 </p>
 
 The case is common on a phone. A note written on a laptop is linked from a message, a calendar event or a Shortcut. The tap cold-starts Obsidian, the link runs before sync has pulled the note, and the note appears in the sidebar a moment later. [Demo video](docs/demo.mp4).
