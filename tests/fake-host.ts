@@ -13,6 +13,7 @@ export class FakeHost implements Host<FakeFile> {
 	indexWatchers = new Map<string, Set<() => void>>();
 	opened: { path: string; subpath: string; pane: PaneMode; indexed: boolean }[] = [];
 	created: string[] = [];
+	revealed: { path: string; subpath: string }[] = [];
 	notices: { message: string; duration: number; hidden: boolean; click?: () => void }[] = [];
 	timers = {
 		setTimeout: (fn: () => void, ms: number) => setTimeout(fn, ms) as unknown as number,
@@ -47,6 +48,9 @@ export class FakeHost implements Host<FakeFile> {
 	open(f: FakeFile, subpath: string, pane: PaneMode): Promise<void> {
 		this.opened.push({ path: f.path, subpath, pane, indexed: this.indexedPaths.has(f.path) });
 		return Promise.resolve();
+	}
+	reveal(f: FakeFile, subpath: string): void {
+		this.revealed.push({ path: f.path, subpath });
 	}
 	create(t: Target): Promise<FakeFile> {
 		const p = /\.md$/.test(t.linkpath) ? t.linkpath : `${t.linkpath}.md`;

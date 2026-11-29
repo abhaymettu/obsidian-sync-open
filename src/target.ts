@@ -23,9 +23,9 @@ export interface Defaults {
 
 export const MAX_TIMEOUT_SECONDS = 600;
 
-/** Collapse repeated slashes and trim slashes at both ends, as Obsidian's normalizePath does. */
+/** Collapse repeated slashes and trim spaces and slashes at both ends, as Obsidian's normalizePath does. */
 export function tidyPath(p: string): string {
-	return p.replace(/\\/g, "/").replace(/\/+/g, "/").replace(/^\/|\/$/g, "").trim();
+	return p.replace(/\\/g, "/").replace(/\/+/g, "/").trim().replace(/^\/|\/$/g, "").trim();
 }
 
 /** Split "Folder/Note#Heading" into the path and "#Heading". */
@@ -63,8 +63,11 @@ export function parseParams(params: Record<string, string | undefined>, defaults
 	if (!file) return "This link has no file to open.";
 	const target = parseTarget(file);
 	if (!target.linkpath) return "This link has no file to open.";
-	if (!target.subpath && params.heading) target.subpath = `#${params.heading}`;
-	if (!target.subpath && params.block) target.subpath = `#^${params.block.replace(/^\^/, "")}`;
+	// heading= wins over block=. Either may carry the # or #^ a link would have.
+	const heading = params.heading?.replace(/^#+/, "").trim();
+	const block = params.block?.trim().replace(/^#?\^?/, "");
+	if (!target.subpath && heading) target.subpath = `#${heading}`;
+	if (!target.subpath && block) target.subpath = `#^${block}`;
 
 	let seconds = defaults.timeoutSeconds;
 	const t = Number(params.timeout);
@@ -77,6 +80,13 @@ export function parseParams(params: Record<string, string | undefined>, defaults
 	else if (params.newpane === "false") pane = "current";
 
 	return { target, timeoutMs: Math.round(seconds * 1000), pane, create: params.create === "true" };
+}
+
+/** A wait for a notice: tenths under 10 s ("0.3 s"), whole seconds above ("20 s"). */
+export function formatSeconds(ms: number): string {
+	const s = ms / 1000;
+	const shown = s < 10 ? Math.round(s * 10) / 10 : Math.round(s);
+	return `${shown} s`;
 }
 
 /** The display name of a link: its last path segment without ".md". */

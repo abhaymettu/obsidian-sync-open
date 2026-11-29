@@ -10,6 +10,7 @@ Notes for a coding agent working in this repository.
 | `src/waiter.ts` | one wait at a time: resolve, listen, re-check, supersede, cancel, time out, open. Talks to Obsidian only through the `Host` interface. |
 | `src/host.ts` | the `Host` for a running Obsidian: vault and metadata events, Obsidian Sync status (feature-detected), notices, opening a file |
 | `src/settings.ts` | settings and their tab |
+| `src/timing.ts` | the timeline behind *Copy timing of the last link*. Pure |
 | `src/main.ts` | plugin entry: protocol handler, commands |
 | `tests/fake-host.ts` | an in-memory `Host` with fake timers, used by the waiter tests |
 

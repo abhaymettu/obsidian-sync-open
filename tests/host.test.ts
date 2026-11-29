@@ -109,3 +109,42 @@ describe("ObsidianHost.open", () => {
 		]);
 	});
 });
+
+describe("ObsidianHost.reveal", () => {
+	it("jumps in the leaf it opened, and only while that leaf still shows the file", async () => {
+		const states: unknown[] = [];
+		const leaf = {
+			view: { file: null as unknown },
+			openFile(f: unknown) {
+				this.view.file = f;
+				return Promise.resolve();
+			},
+			setEphemeralState: (s: unknown) => states.push(s),
+		};
+		const app = { workspace: { getLeaf: () => leaf } } as unknown as App;
+		const host = new ObsidianHost(app);
+		const file = { path: "Daily/Brief.md" };
+		host.reveal(file as never, "#Today");
+		expect(states).toEqual([]);
+		await host.open(file as never, "#Today", "current");
+		host.reveal(file as never, "#Today");
+		expect(states).toEqual([{ subpath: "#Today" }]);
+		leaf.view.file = { path: "Other.md" };
+		host.reveal(file as never, "#Today");
+		expect(states).toEqual([{ subpath: "#Today" }]);
+	});
+});
+
+describe("ObsidianHost sync timing", () => {
+	it("reports each Sync status change while a wait listens", () => {
+		const sync = new Events();
+		const { app } = fakeApp({ sync });
+		let n = 0;
+		const off = new ObsidianHost(app, () => n++).watch(() => undefined);
+		sync.trigger("status-change");
+		sync.trigger("status-change");
+		off();
+		sync.trigger("status-change");
+		expect(n).toBe(2);
+	});
+});

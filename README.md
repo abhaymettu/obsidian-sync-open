@@ -18,16 +18,16 @@ obsidian://sync-open?vault=Notes&file=Daily%2F2026-11-29%23Today
 |---|---|
 | `vault` | vault name. Obsidian routes the link to it |
 | `file` | note path or name, with or without `.md`; resolved like a wikilink. May end in `#Heading` or `#^block` |
-| `heading`, `block` | the same subpath as separate parameters, used when `file` has none |
+| `heading`, `block` | the same subpath as separate parameters, used when `file` has none. A leading `#` or `#^` is dropped; `heading` wins if both are given |
 | `timeout` | seconds to wait before giving up. Default from settings; capped at 600 |
-| `paneType` | `tab`, `split` or `window`; `window` opens a tab on mobile. `newpane=true` is read as `tab` |
+| `paneType` | `current`, `tab`, `split` or `window`; `window` opens a tab on mobile. `newpane=true` is read as `tab`, `newpane=false` as `current` |
 | `create` | `true` creates an empty note at the path if the wait runs out. Off by default |
 
-A note already on the device opens with no delay. A missing note starts a wait:
+A note already on the device opens with no delay; for a heading link whose headings are not indexed yet, within 250 ms. A missing note starts a wait:
 
 1. One notice, *Waiting for sync: Morning plan > Today*. A newer link replaces the wait and the notice.
-2. The plugin listens for vault `create` and `rename` events, since sync tools often write a temporary file and rename it into place, and for Obsidian Sync status changes when Sync is enabled. It re-checks once a second for tools that write without an event.
-3. The note opens as soon as it lands: 13 to 22 ms after the file write in a live test on macOS. For a heading or block link, the plugin waits up to 3 s for the note's headings to be indexed, then opens at the subpath.
+2. The plugin listens for vault `create` and `rename` events, since sync tools often write a temporary file and rename it into place, and for Obsidian Sync status changes when Sync is enabled. For tools that write without an event it re-checks at 150, 450 and 950 ms, then once a second.
+3. The note opens as soon as it lands: 13 to 22 ms after the file write in a live test on macOS. For a heading or block link, the plugin holds the open up to 250 ms for the note's headings to be indexed, so it lands at the subpath in one move. If indexing takes longer, the note opens at once and jumps to the subpath when its headings are in, up to 3 s after arrival.
 4. On timeout: one notice, *Still not synced after 20 s: Morning plan*. Every listener and timer is removed.
 
 The wait does not end when Obsidian opens its start page or last tab during a cold start. It ends on arrival, on timeout, on a newer link, on a click on the notice, or on *Stop waiting for a linked note*.
@@ -43,6 +43,7 @@ Any tool that writes into the vault folder works: Obsidian Sync, iCloud Drive, S
 | Copy link that waits for sync | copies a `sync-open` link to the active note |
 | Copy link to the current heading that waits for sync | the same, at the heading above the cursor |
 | Stop waiting for a linked note | ends a wait |
+| Copy timing of the last link | copies when the last link arrived, when the workspace was ready, each Sync status change, and when the note was found and opened, in ms since Obsidian started |
 
 ## Settings
 
@@ -54,7 +55,7 @@ Any tool that writes into the vault folder works: Obsidian Sync, iCloud Drive, S
 
 ## Install
 
-**BRAT.** Install [BRAT](https://github.com/TfTHacker/obsidian42-brat), run *BRAT: Add a beta plugin for testing*, and enter `abhaymettu/obsidian-sync-open`.
+**Community plugins.** [Sync Open](https://community.obsidian.md/plugins/sync-open) is in the store: *Settings → Community plugins → Browse*, search *Sync Open*.
 
 **Manually.** Download `main.js` and `manifest.json` from the [latest release](https://github.com/abhaymettu/obsidian-sync-open/releases/latest) into `<vault>/.obsidian/plugins/sync-open/`, then enable *Sync Open* under *Settings → Community plugins*.
 

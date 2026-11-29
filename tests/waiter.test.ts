@@ -84,6 +84,35 @@ describe("note not synced yet", () => {
 		expect(await p).toBe("arrived");
 	});
 
+	it("re-checks fast at first: a file with no vault event opens within 150 ms", async () => {
+		const p = w.request(req("Brief"));
+		host.files.add("Daily/Brief.md");
+		host.indexedPaths.add("Daily/Brief.md");
+		await vi.advanceTimersByTimeAsync(150);
+		expect(host.opened.map((o) => o.path)).toEqual(["Daily/Brief.md"]);
+		expect(await p).toBe("arrived");
+		expectClean();
+	});
+
+	it("re-checks at 150, 450 and 950 ms, then once a second", async () => {
+		const spy = vi.spyOn(host, "resolve");
+		const p = w.request(req("Brief"));
+		const at = async (ms: number) => {
+			await vi.advanceTimersByTimeAsync(ms);
+			return spy.mock.calls.length;
+		};
+		expect(await at(0)).toBe(1);
+		expect(await at(150)).toBe(2);
+		expect(await at(300)).toBe(3);
+		expect(await at(500)).toBe(4);
+		expect(await at(999)).toBe(4);
+		expect(await at(1)).toBe(5);
+		expect(await at(1000)).toBe(6);
+		w.stop();
+		expect(await p).toBe("cancelled");
+		expectClean();
+	});
+
 	it("finds a file that came without a vault event, on the once-a-second re-check", async () => {
 		const p = w.request(req("Brief"));
 		host.files.add("Daily/Brief.md");
@@ -94,23 +123,53 @@ describe("note not synced yet", () => {
 		expectClean();
 	});
 
-	it("waits for a new file's headings before jumping to #heading", async () => {
+	it("waits briefly for a new file's headings, then opens straight at #heading", async () => {
 		const p = w.request(req("Daily/Brief#Today"));
 		host.arrive("Daily/Brief.md", { indexed: false });
-		await vi.advanceTimersByTimeAsync(500);
+		await vi.advanceTimersByTimeAsync(100);
 		expect(host.opened).toEqual([]);
 		host.index("Daily/Brief.md");
 		expect(await p).toBe("arrived");
 		expect(host.opened).toEqual([{ path: "Daily/Brief.md", subpath: "#Today", pane: "current", indexed: true }]);
+		expect(host.revealed).toEqual([]);
 		expectClean();
 	});
 
-	it("opens at the heading anyway if indexing takes longer than 3 s", async () => {
+	it("opens the note after the grace if indexing is slow, then jumps to #heading once indexed", async () => {
 		const p = w.request(req("Daily/Brief#Today"));
 		host.arrive("Daily/Brief.md", { indexed: false });
-		await vi.advanceTimersByTimeAsync(3000);
+		await vi.advanceTimersByTimeAsync(250);
+		expect(host.opened).toEqual([{ path: "Daily/Brief.md", subpath: "#Today", pane: "current", indexed: false }]);
+		expect(host.visibleNotices()).toEqual([]);
+		await vi.advanceTimersByTimeAsync(900);
+		host.index("Daily/Brief.md");
 		expect(await p).toBe("arrived");
-		expect(host.opened[0]).toMatchObject({ subpath: "#Today", indexed: false });
+		expect(host.revealed).toEqual([{ path: "Daily/Brief.md", subpath: "#Today" }]);
+		expectClean();
+	});
+
+	it("an existing note that is not indexed yet opens within the grace, not after 3 s", async () => {
+		host.files.add("Daily/Brief.md");
+		const p = w.request(req("Daily/Brief#Today"));
+		await vi.advanceTimersByTimeAsync(250);
+		expect(host.opened.map((o) => o.path)).toEqual(["Daily/Brief.md"]);
+		await vi.advanceTimersByTimeAsync(2750);
+		expect(await p).toBe("opened");
+		expect(host.revealed).toEqual([]);
+		expectClean();
+	});
+
+	it("a newer link during the jump wait drops the jump", async () => {
+		const p = w.request(req("Daily/Brief#Today"));
+		host.arrive("Daily/Brief.md", { indexed: false });
+		await vi.advanceTimersByTimeAsync(250);
+		host.files.add("Other.md");
+		host.indexedPaths.add("Other.md");
+		const q = w.request(req("Other"));
+		expect(await p).toBe("superseded");
+		expect(await q).toBe("opened");
+		host.index("Daily/Brief.md");
+		expect(host.revealed).toEqual([]);
 		expectClean();
 	});
 
@@ -129,6 +188,14 @@ describe("timeout", () => {
 		expect(host.opened).toEqual([]);
 		expect(host.created).toEqual([]);
 		expect(host.notices.map((n) => n.message)).toEqual(["Waiting for sync: Brief", "Still not synced after 5 s: Brief"]);
+		expectClean();
+	});
+
+	it("says a sub-second wait in tenths", async () => {
+		const p = w.request(req("Daily/Brief", { timeoutMs: 300 }));
+		await vi.advanceTimersByTimeAsync(300);
+		expect(await p).toBe("timeout");
+		expect(host.notices[host.notices.length - 1]?.message).toBe("Still not synced after 0.3 s: Brief");
 		expectClean();
 		host.arrive("Daily/Brief.md");
 		await flush();

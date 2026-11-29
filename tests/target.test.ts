@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildUri, candidatePaths, headingAt, headingSubpath, labelOf, mayMatch, parseParams, parseTarget } from "../src/target";
+import { buildUri, candidatePaths, formatSeconds, headingAt, headingSubpath, labelOf, mayMatch, parseParams, parseTarget } from "../src/target";
 
 const D = { timeoutSeconds: 20, pane: "current" as const };
 
@@ -66,6 +66,12 @@ describe("parseParams", () => {
 		expect((parseParams({ file: "A", block: "^x1" }, D) as { target: unknown }).target).toEqual({ linkpath: "A", subpath: "#^x1" });
 		expect((parseParams({ file: "A#Own", heading: "Plan" }, D) as { target: unknown }).target).toEqual({ linkpath: "A", subpath: "#Own" });
 	});
+	it("drops a leading # from heading= and #^ from block=", () => {
+		expect((parseParams({ file: "A", heading: "#Today" }, D) as { target: unknown }).target).toEqual({ linkpath: "A", subpath: "#Today" });
+		expect((parseParams({ file: "A", heading: "## Today" }, D) as { target: unknown }).target).toEqual({ linkpath: "A", subpath: "#Today" });
+		expect((parseParams({ file: "A", block: "#^ab12" }, D) as { target: unknown }).target).toEqual({ linkpath: "A", subpath: "#^ab12" });
+		expect((parseParams({ file: "A", heading: "#" }, D) as { target: unknown }).target).toEqual({ linkpath: "A", subpath: "" });
+	});
 });
 
 describe("buildUri", () => {
@@ -82,6 +88,23 @@ describe("buildUri", () => {
 		const uri = buildUri("V", "Ünïcode/Plan + notes.md", "#Step 2");
 		const q = new URL(uri.replace("obsidian://", "https://x/")).searchParams;
 		expect(parseParams({ file: q.get("file") ?? "" }, D)).toMatchObject({ target: { linkpath: "Ünïcode/Plan + notes", subpath: "#Step 2" } });
+	});
+});
+
+describe("paths", () => {
+	it("trims spaces before trailing slashes", () => {
+		expect(parseTarget("A/B/ #Heading")).toEqual({ linkpath: "A/B", subpath: "#Heading" });
+		expect(parseTarget(" /A/B ")).toEqual({ linkpath: "A/B", subpath: "" });
+	});
+});
+
+describe("seconds", () => {
+	it("keeps tenths under 10 s and whole seconds above", () => {
+		expect(formatSeconds(300)).toBe("0.3 s");
+		expect(formatSeconds(2500)).toBe("2.5 s");
+		expect(formatSeconds(5000)).toBe("5 s");
+		expect(formatSeconds(20000)).toBe("20 s");
+		expect(formatSeconds(45600)).toBe("46 s");
 	});
 });
 

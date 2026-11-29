@@ -51,7 +51,8 @@ npm run build >/dev/null
 git add manifest.json versions.json package.json package-lock.json
 git diff --cached --quiet || git commit -q -m "Release $v"
 git tag -a "$v" -m "$v"
-git push -q origin HEAD "$v"
+# Releases publish main, from whichever local branch holds the commit (a fast-forward, or the push fails).
+git push -q origin HEAD:main "$v"
 gh release create "$v" "${assets[@]}" --title "$v" --notes "${NOTES:-Release $v.}"
 
 base="$(gh repo view --json url -q .url)/releases/download/$v"

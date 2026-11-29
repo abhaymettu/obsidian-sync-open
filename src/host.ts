@@ -1,4 +1,4 @@
-import { Notice, Platform, normalizePath, type App, type EventRef, type PaneType, type TAbstractFile, type TFile } from "obsidian";
+import { Notice, Platform, normalizePath, type App, type EventRef, type PaneType, type TAbstractFile, type TFile, type WorkspaceLeaf } from "obsidian";
 import { candidatePaths, type PaneMode, type Target } from "./target";
 import type { Host, NoticeHandle, Timers } from "./waiter";
 
@@ -29,7 +29,13 @@ export class ObsidianHost implements Host<TFile> {
 		clearInterval: (id) => window.clearInterval(id),
 	};
 
-	constructor(private app: App) {}
+	private leaf: WorkspaceLeaf | null = null;
+
+	/** `onSync` hears each Obsidian Sync status change during a wait, for the timing command. */
+	constructor(
+		private app: App,
+		private onSync?: () => void,
+	) {}
 
 	resolve(target: Target): TFile | null {
 		const { vault, metadataCache } = this.app;
@@ -49,7 +55,14 @@ export class ObsidianHost implements Host<TFile> {
 			[metadataCache, metadataCache.on("resolved", () => changed(null))],
 		] as [Emitter, EventRef][];
 		const sync = syncEmitter(this.app);
-		if (sync) refs.push([sync, sync.on("status-change", () => changed(null))]);
+		if (sync)
+			refs.push([
+				sync,
+				sync.on("status-change", () => {
+					this.onSync?.();
+					changed(null);
+				}),
+			]);
 		return () => {
 			for (const [em, ref] of refs.splice(0)) em.offref(ref);
 		};
@@ -73,7 +86,15 @@ export class ObsidianHost implements Host<TFile> {
 	 */
 	async open(file: TFile, subpath: string, pane: PaneMode): Promise<void> {
 		const leaf = this.app.workspace.getLeaf(paneArg(pane));
+		this.leaf = leaf;
 		await leaf.openFile(file, subpath ? { active: true, eState: { subpath } } : { active: true });
+	}
+
+	/** The jump after a late index: only if the leaf it opened in still shows that file. */
+	reveal(file: TFile, subpath: string): void {
+		const leaf = this.leaf;
+		const shown = (leaf?.view as { file?: TFile | null } | undefined)?.file;
+		if (leaf && shown?.path === file.path) leaf.setEphemeralState({ subpath });
 	}
 
 	async create(target: Target): Promise<TFile> {

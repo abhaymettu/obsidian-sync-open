@@ -2,6 +2,7 @@ import { MarkdownView, Notice, Plugin, type ObsidianProtocolData } from "obsidia
 import { ObsidianHost } from "./host";
 import { DEFAULT_SETTINGS, SyncOpenSettingTab, normalizeSettings, type Settings } from "./settings";
 import { buildUri, headingAt, headingSubpath, parseParams } from "./target";
+import { Timeline } from "./timing";
 import { Waiter } from "./waiter";
 
 export const ACTION = "sync-open";
@@ -9,16 +10,32 @@ export const ACTION = "sync-open";
 export default class SyncOpenPlugin extends Plugin {
 	settings: Settings = { ...DEFAULT_SETTINGS };
 	waiter!: Waiter<import("obsidian").TFile>;
+	private timeline = new Timeline(() => performance.now());
+	private ready: Promise<void> = Promise.resolve();
 
 	async onload(): Promise<void> {
-		await this.loadSettings();
-		this.waiter = new Waiter(new ObsidianHost(this.app), { recheckMs: 1000, indexWaitMs: 3000, showWaiting: this.settings.showWaiting });
-		this.addSettingTab(new SyncOpenSettingTab(this.app, this));
-
-		// On a cold start the link can arrive before the workspace is ready; onLayoutReady runs at once after that.
-		this.registerObsidianProtocolHandler(ACTION, (params: ObsidianProtocolData) => {
-			this.app.workspace.onLayoutReady(() => void this.handle(params));
+		this.timeline.loaded();
+		const host = new ObsidianHost(this.app, () => this.timeline.mark("sync status"));
+		this.waiter = new Waiter(host, {
+			recheckMs: 1000,
+			indexWaitMs: 3000,
+			showWaiting: DEFAULT_SETTINGS.showWaiting,
+			onStep: (step) => this.timeline.mark(step),
 		});
+
+		// Registered before anything awaits. On a cold start the link can arrive before the workspace
+		// is ready; onLayoutReady runs at once after that.
+		this.registerObsidianProtocolHandler(ACTION, (params: ObsidianProtocolData) => {
+			this.timeline.start();
+			this.app.workspace.onLayoutReady(() => {
+				this.timeline.mark("layout ready");
+				void this.handle(params);
+			});
+		});
+
+		this.ready = this.loadSettings().then(() => this.waiter.setOptions({ showWaiting: this.settings.showWaiting }));
+		await this.ready;
+		this.addSettingTab(new SyncOpenSettingTab(this.app, this));
 
 		this.addCommand({
 			id: "copy-link",
@@ -49,6 +66,16 @@ export default class SyncOpenPlugin extends Plugin {
 		});
 
 		this.addCommand({
+			id: "copy-timing",
+			name: "Copy timing of the last link",
+			checkCallback: (checking) => {
+				if (this.timeline.empty) return false;
+				if (!checking) void this.copy(this.timeline.text(), "Timing copied");
+				return true;
+			},
+		});
+
+		this.addCommand({
 			id: "stop-waiting",
 			name: "Stop waiting for a linked note",
 			checkCallback: (checking) => {
@@ -68,6 +95,7 @@ export default class SyncOpenPlugin extends Plugin {
 	}
 
 	async handle(params: ObsidianProtocolData): Promise<void> {
+		await this.ready;
 		const req = parseParams(params, { timeoutSeconds: this.settings.timeoutSeconds, pane: this.settings.pane });
 		if (typeof req === "string") {
 			new Notice(req);
@@ -76,12 +104,12 @@ export default class SyncOpenPlugin extends Plugin {
 		await this.waiter.request(req);
 	}
 
-	private async copy(uri: string): Promise<void> {
+	private async copy(text: string, done = "Link copied"): Promise<void> {
 		try {
-			await navigator.clipboard.writeText(uri);
-			new Notice("Link copied");
+			await navigator.clipboard.writeText(text);
+			new Notice(done);
 		} catch {
-			new Notice(`Could not copy the link: ${uri}`, 8000);
+			new Notice(`Could not copy: ${text}`, 8000);
 		}
 	}
 
