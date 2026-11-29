@@ -29,7 +29,7 @@ for (const [f, t] of src) {
 	check(!/from\s+["'](node:)?(fs|path|child_process|os|crypto)["']/.test(t), `${f}: Node module import breaks mobile`);
 	check(!/console\.log\(/.test(t), `${f}: console.log left in`);
 	check(!/hotkeys\s*:/.test(t), `${f}: default hotkey set on a command`);
-	check(!/name:\s*["'][^"']*\b[Ii]nkback\b/.test(t), `${f}: command or setting name repeats the plugin name`);
+	check(!/name:\s*["'][^"']*\b[Ss]ync [Oo]pen\b/.test(t), `${f}: command or setting name repeats the plugin name`);
 	check(!/\bvault\.adapter\b/.test(t), `${f}: use the Vault API, not the adapter`);
 	check(!/workspace\.activeLeaf\b/.test(t), `${f}: workspace.activeLeaf is deprecated`);
 }

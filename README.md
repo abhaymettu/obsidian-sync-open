@@ -20,7 +20,7 @@ obsidian://sync-open?vault=Notes&file=Daily%2F2026-11-29%23Today
 | `file` | note path or name, with or without `.md`; resolved like a wikilink. May end in `#Heading` or `#^block` |
 | `heading`, `block` | the same subpath as separate parameters, used when `file` has none |
 | `timeout` | seconds to wait before giving up. Default from settings; capped at 600 |
-| `paneType` | `tab`, `split` or `window`. `newpane=true` is read as `tab` |
+| `paneType` | `tab`, `split` or `window`; `window` opens a tab on mobile. `newpane=true` is read as `tab` |
 | `create` | `true` creates an empty note at the path if the wait runs out. Off by default |
 
 A note already on the device opens with no delay. A missing note starts a wait:
@@ -28,7 +28,7 @@ A note already on the device opens with no delay. A missing note starts a wait:
 1. One notice, *Waiting for sync: Morning plan > Today*. A newer link replaces the wait and the notice.
 2. The plugin listens for vault `create` and `rename` events, since sync tools often write a temporary file and rename it into place, and for Obsidian Sync status changes when Sync is enabled. It re-checks once a second for tools that write without an event.
 3. The note opens as soon as it lands: 13 to 22 ms after the file write in a live test on macOS. For a heading or block link, the plugin waits up to 3 s for the note's headings to be indexed, then opens at the subpath.
-4. On timeout: one notice, *Still not synced after 20 s*. Every listener and timer is removed.
+4. On timeout: one notice, *Still not synced after 20 s: Morning plan*. Every listener and timer is removed.
 
 The wait does not end when Obsidian opens its start page or last tab during a cold start. It ends on arrival, on timeout, on a newer link, on a click on the notice, or on *Stop waiting for a linked note*.
 

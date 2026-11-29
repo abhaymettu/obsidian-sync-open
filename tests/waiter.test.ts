@@ -169,6 +169,18 @@ describe("one wait at a time", () => {
 		expectClean();
 	});
 
+	it("a click on the earlier wait's fading notice does not cancel the newer wait", async () => {
+		const first = w.request(req("A"));
+		const oldNotice = host.notices[0];
+		const second = w.request(req("B"));
+		expect(await first).toBe("superseded");
+		oldNotice.click?.();
+		expect(w.waiting).toBe(true);
+		host.arrive("B.md");
+		expect(await second).toBe("arrived");
+		expectClean();
+	});
+
 	it("a newer link that resolves at once still ends the earlier wait", async () => {
 		host.files.add("B.md");
 		const first = w.request(req("A"));

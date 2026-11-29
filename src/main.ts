@@ -77,8 +77,12 @@ export default class SyncOpenPlugin extends Plugin {
 	}
 
 	private async copy(uri: string): Promise<void> {
-		await navigator.clipboard.writeText(uri);
-		new Notice("Link copied");
+		try {
+			await navigator.clipboard.writeText(uri);
+			new Notice("Link copied");
+		} catch {
+			new Notice(`Could not copy the link: ${uri}`, 8000);
+		}
 	}
 
 	async loadSettings(): Promise<void> {

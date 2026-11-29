@@ -92,7 +92,10 @@ export class Waiter<F> {
 			p.disposers.push(() => host.timers.clearInterval(iv));
 			const to = host.timers.setTimeout(() => void this.expire(p, req), req.timeoutMs);
 			p.disposers.push(() => host.timers.clearTimeout(to));
-			if (this.options.showWaiting) p.notice = host.notify(`Waiting for sync: ${label}`, 0, () => this.stop("cancelled"));
+			if (this.options.showWaiting) p.notice = host.notify(`Waiting for sync: ${label}`, 0, () => {
+				// Only this wait's notice ends this wait: a fading notice from an older one does nothing.
+				if (this.pending === p) this.stop("cancelled");
+			});
 		});
 	}
 
