@@ -1,16 +1,114 @@
-.sync-open-preview-bar {
-	display: flex;
-	align-items: center;
-	justify-content: space-between;
-	gap: var(--size-4-2);
-	padding: var(--size-4-1) var(--size-4-3);
-	margin-bottom: var(--size-4-2);
-	font-size: var(--font-ui-small);
-	color: var(--text-muted);
-	border-bottom: var(--border-width) solid var(--background-modifier-border);
+.workspace-leaf-content[data-type="sync-open-preview"] .view-content {
+	position: relative;
+	padding: 0;
+	overflow: hidden;
+}
+
+/* On a phone a note runs under the floating header, as Obsidian does for its own notes. */
+.is-phone .mod-root .workspace-leaf-content[data-type="sync-open-preview"] {
+	--view-top-spacing: 0;
+}
+
+.is-phone.auto-full-screen .mod-root .workspace-leaf-content[data-type="sync-open-preview"] .view-content,
+.is-phone.is-floating-nav .mod-root .workspace-leaf-content[data-type="sync-open-preview"] .view-content {
+	mask-image: var(--view-top-fade-mask);
+}
+
+.sync-open-preview .markdown-reading-view {
+	height: 100%;
 }
 
 .sync-open-preview-body {
-	padding: 0 var(--size-4-3);
 	user-select: text;
+}
+
+/* When the note will open in Live Preview, the copy takes its spacing: one line per blank line, no block margins. */
+.sync-open-as-editor .markdown-preview-sizer > div > :is(p, ul, ol, h1, h2, h3, h4, h5, h6, table, blockquote, pre, hr, .callout) {
+	margin-block: 0;
+}
+
+.sync-open-as-editor .markdown-preview-sizer > div > :is(h1, h2, h3, h4, h5, h6) {
+	padding-top: var(--p-spacing);
+}
+
+.sync-open-as-editor .sync-open-after-heading {
+	padding-top: var(--p-spacing-empty);
+}
+
+.sync-open-gap-1 {
+	padding-top: calc(var(--line-height-normal) * 1em);
+}
+
+.sync-open-gap-2 {
+	padding-top: calc(var(--line-height-normal) * 2em);
+}
+
+.sync-open-gap-3 {
+	padding-top: calc(var(--line-height-normal) * 3em);
+}
+
+.sync-open-gap-4 {
+	padding-top: calc(var(--line-height-normal) * 4em);
+}
+
+.sync-open-gap-5 {
+	padding-top: calc(var(--line-height-normal) * 5em);
+}
+
+.sync-open-gap-6 {
+	padding-top: calc(var(--line-height-normal) * 6em);
+}
+
+/* Floats over the copy and takes no room, so the note lands without a shift when it replaces it. */
+.sync-open-pill {
+	position: absolute;
+	right: var(--size-4-4);
+	bottom: var(--size-4-4);
+	z-index: 1;
+	display: flex;
+	align-items: center;
+	gap: var(--size-4-2);
+	max-width: calc(100% - var(--size-4-8));
+	padding: var(--size-2-2) var(--size-4-3);
+	font-size: var(--font-ui-smaller);
+	color: var(--text-muted);
+	background-color: var(--background-primary);
+	border: var(--border-width) solid var(--background-modifier-border);
+	border-radius: var(--radius-l);
+	box-shadow: var(--shadow-s);
+}
+
+/* Above the phone's floating tab bar. */
+.is-floating-nav .sync-open-pill {
+	bottom: calc(var(--navbar-height) + var(--navbar-bottom-offset) + var(--size-4-2));
+}
+
+/* The copy, held still over the leaf while the note view is built under it. */
+.sync-open-cover {
+	position: absolute;
+	inset: 0;
+	z-index: 2;
+	pointer-events: none;
+	background-color: var(--background-primary);
+	transition: opacity 120ms ease-out;
+}
+
+.sync-open-cover > .workspace-leaf-content {
+	height: 100%;
+}
+
+.sync-open-cover.is-lifting {
+	opacity: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.sync-open-cover {
+		transition: none;
+	}
+}
+
+.sync-open-pill button {
+	height: auto;
+	padding: var(--size-2-1) var(--size-4-2);
+	font-size: inherit;
 }

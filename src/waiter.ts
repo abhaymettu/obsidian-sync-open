@@ -43,6 +43,11 @@ export interface Host<F> {
 	preview?(latest: Latest, subpath: string, pane: PaneMode, stale: boolean): Promise<void>;
 	/** Call back when the file's content changes. Returns the unsubscribe. */
 	watchModify?(file: F, changed: () => void): () => void;
+	/**
+	 * Resolves once the preview on screen is not being touched or scrolled, so the swap to the note
+	 * never lands mid-gesture. `onEnd` receives a function that ends the wait for it. Optional.
+	 */
+	idle?(onEnd?: (drop: () => void) => void): Promise<void>;
 }
 
 export type Outcome = "opened" | "arrived" | "created" | "timeout" | "cancelled" | "superseded" | "failed";
@@ -185,6 +190,7 @@ export class Waiter<F> {
 		if (this.pending !== p) return;
 		// A note already here may be older than the server's: ask while it opens, not after.
 		const fresh = outcome === "opened" ? this.askFresh(p, file, req) : null;
+		if (!(await this.settled(p))) return;
 		try {
 			await this.host.open(file, subpath, req.pane);
 		} catch (e) {
@@ -245,6 +251,7 @@ export class Waiter<F> {
 			try {
 				const now = await host.fingerprint!(file);
 				if (this.pending !== p || !caughtUp(now, latest)) return;
+				if (!(await this.settled(p))) return;
 				await host.open(file, subpath, req.pane);
 				if (this.pending === p) this.end(p, "arrived");
 			} catch {
@@ -273,6 +280,12 @@ export class Waiter<F> {
 		// Sync may have written the newer copy while the preview rendered.
 		void check();
 		return true;
+	}
+
+	/** With the server's copy on screen, waits for the person to stop touching and scrolling it. False if the wait ended meanwhile. */
+	private async settled(p: Pending): Promise<boolean> {
+		if (p.previewing && this.host.idle) await this.host.idle((drop) => p.disposers.push(drop));
+		return this.pending === p;
 	}
 
 	/** Resolves true once the file is indexed, false after `ms` or when the wait ends. */

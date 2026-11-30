@@ -39,7 +39,7 @@ Any tool that writes into the vault folder works: Obsidian Sync, iCloud Drive, S
 
 ## Fast-pull (optional)
 
-A server you run that can read your vault answers in about 0.1 s, well before sync delivers the note. With one set, a link to a note that is missing, or older than the server's copy, shows the server's copy read-only at once, under *Latest copy · syncing…*. When sync writes the note, the preview turns into the note itself.
+A server you run that can read your vault answers in about 0.1 s, well before sync delivers the note. With one set, a link to a note that is missing, or older than the server's copy, shows the server's copy read-only at once, with a small *Latest copy · syncing…* tag in the corner. When sync writes the note, the preview turns into the note itself in place: same title, Properties and spacing, at the spot you scrolled to. If you are mid-scroll, it waits for your finger to lift and the page to settle.
 
 The plugin never writes the server's copy to disk. A copy written beside sync turns into a sync conflict if the note changes again before sync catches up; in a test against Obsidian Sync, the merge doubled a line and sent the damaged note to every device.
 

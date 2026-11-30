@@ -12,7 +12,9 @@ Notes for a coding agent working in this repository.
 | `src/settings.ts` | settings and their tab |
 | `src/fastpull.ts` | the optional fast-pull client: config check, fetch with timeout and ETag, newer-or-caught-up tests. Pure |
 | `src/nudge.ts` | asks Obsidian Sync to reconnect now: clears its backoff, then `requestSync`. Feature-detected, throttled |
-| `src/preview.ts` | the read-only preview of a server copy; its saved state holds the path only |
+| `src/preview.ts` | the read-only preview of a server copy, built from Reading view's classes with the inline title and Properties; its saved state holds the path only |
+| `src/swap.ts` | the preview-to-note swap without DOM: frontmatter, property rows, block-to-line map, where to open, the idle gate. Pure |
+| `src/anchor.ts` | the swap's DOM side: glyph heights, lining the note up with the copy, the still cover over the leaf |
 | `src/timing.ts` | the timeline behind *Copy timing of the last link*. Pure |
 | `src/main.ts` | plugin entry: protocol handler, commands |
 | `tests/fake-host.ts` | an in-memory `Host` with fake timers, used by the waiter tests |
@@ -28,6 +30,7 @@ Notes for a coding agent working in this repository.
 - Never write a fast-pull copy into the vault. Show it in the preview and let sync write the file: a second writer makes sync conflicts.
 - The fast-pull server and token live in `app.saveLocalStorage`, never in `data.json`, notices or the console.
 - UI text is sentence case; `eslint-plugin-obsidianmd` enforces it.
+- The swap from preview to note keeps the reading position: it waits until the copy is not touched or scrolled (`IdleGate`), opens the note at the captured source line, then lines the captured block's text up to the pixel. Nothing in the preview may take layout room that the note does not (the status tag floats).
 
 ## Checks
 
@@ -35,4 +38,4 @@ Notes for a coding agent working in this repository.
 npm run check    # tsc, eslint with zero warnings, vitest, scripts/check-guidelines.mjs
 ```
 
-A change to waiting or opening also needs a run in a real Obsidian: a link to a missing note, the note written into the vault folder a few seconds later, and a cold start with the link passed at launch.
+A change to waiting, opening or the preview also needs a run in a real Obsidian: a link to a missing note, the note written into the vault folder a few seconds later, and a cold start with the link passed at launch.

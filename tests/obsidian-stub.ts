@@ -39,6 +39,10 @@ export class ItemView {
 		return Promise.resolve();
 	}
 }
+export function parseYaml(): unknown {
+	return null;
+}
+export function setIcon(): void {}
 export const MarkdownRenderer = { render: () => Promise.resolve() };
 export function requestUrl(): Promise<never> {
 	return Promise.reject(new Error("no network in tests"));

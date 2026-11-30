@@ -196,3 +196,89 @@ describe("ObsidianHost.preview", () => {
 		expect(opened).toEqual(["Daily/Brief.md"]);
 	});
 });
+
+describe("ObsidianHost.open from a preview", () => {
+	/** A leaf showing the server's copy, scrolled or not, that becomes the note on openFile. */
+	function scrolledPreview(cap: { line: number | null; key: string; offset: number; scrolled: boolean } | null) {
+		const calls: unknown[] = [];
+		const restored: unknown[] = [];
+		const leaf = {
+			view: null as unknown,
+			async setViewState() {
+				const view = new PreviewView(leaf as never);
+				view.show = () => Promise.resolve();
+				view.capture = () => cap;
+				(view as unknown as { state: unknown }).state = { latest: { path: "Daily/Brief.md" } };
+				leaf.view = view;
+				await view.setState({}, { history: false });
+			},
+			openFile(f: unknown, s: unknown) {
+				calls.push(s);
+				leaf.view = { file: f, restoreFrom: (c: unknown) => restored.push(c) };
+				return Promise.resolve();
+			},
+		};
+		const { app } = fakeApp();
+		(app as unknown as { workspace: unknown }).workspace = { getLeaf: () => leaf };
+		return { app, calls, restored };
+	}
+	const latest = { path: "Daily/Brief.md", content: "# Brief\n", sha256: "a".repeat(64), mtimeMs: 2 };
+	const file = { path: "Daily/Brief.md" };
+
+	it("opens the note where the person scrolled the copy to, not at the link's heading or the top", async () => {
+		const cap = { line: 42, key: "measured", offset: 120, scrolled: true };
+		const { app, calls } = scrolledPreview(cap);
+		const host = new ObsidianHost(app, undefined, undefined, undefined, (_leaf, c) => restoredBy.push(c));
+		const restoredBy: unknown[] = [];
+		await host.preview(latest, "#Today", "current", false);
+		await host.open(file as never, "#Today", "current");
+		expect(calls).toEqual([{ active: true, eState: { scroll: 42 } }]);
+		expect(restoredBy).toEqual([cap]);
+	});
+
+	it("opens at the link's heading when the copy was not scrolled, and lines it up where the copy showed it", async () => {
+		const cap = { line: 3, key: "today", offset: 0, scrolled: false };
+		const { app, calls } = scrolledPreview(cap);
+		const restoredBy: unknown[] = [];
+		const host = new ObsidianHost(app, undefined, undefined, undefined, (_leaf, c) => restoredBy.push(c));
+		await host.preview(latest, "#Today", "current", false);
+		await host.open(file as never, "#Today", "current");
+		expect(calls).toEqual([{ active: true, eState: { subpath: "#Today" } }]);
+		expect(restoredBy).toEqual([cap]);
+	});
+
+	it("leaves an unscrolled copy with no heading at the top: the note opens at the top too", async () => {
+		const { app, calls } = scrolledPreview({ line: 9, key: "intro", offset: 300, scrolled: false });
+		const restoredBy: unknown[] = [];
+		const host = new ObsidianHost(app, undefined, undefined, undefined, (_leaf, c) => restoredBy.push(c));
+		await host.preview(latest, "", "current", false);
+		await host.open(file as never, "", "current");
+		expect(calls).toEqual([{ active: true }]);
+		expect(restoredBy).toEqual([]);
+	});
+
+	it("does not jump to the heading again after a late index once the note is lined up with the copy", async () => {
+		const cap = { line: 42, key: "measured", offset: 120, scrolled: true };
+		const { app } = scrolledPreview(cap);
+		const host = new ObsidianHost(app, undefined, undefined, undefined, () => undefined);
+		await host.preview(latest, "#Today", "current", false);
+		await host.open(file as never, "#Today", "current");
+		const leaf = (app as unknown as { workspace: { getLeaf: () => { view: unknown } } }).workspace.getLeaf();
+		const states: unknown[] = [];
+		(leaf as unknown as { setEphemeralState: (s: unknown) => void }).setEphemeralState = (s) => states.push(s);
+		host.reveal(file as never, "#Today");
+		expect(states).toEqual([]);
+	});
+
+	it("idles at once with no copy on screen, and waits on the copy's own gate when there is one", async () => {
+		const { app } = scrolledPreview(null);
+		const host = new ObsidianHost(app);
+		await host.idle();
+		await host.preview(latest, "", "current", false);
+		const leaf = (app as unknown as { workspace: { getLeaf: () => { view: PreviewView } } }).workspace.getLeaf();
+		let asked = 0;
+		leaf.view.gate.whenIdle = () => (asked++, Promise.resolve());
+		await host.idle();
+		expect(asked).toBe(1);
+	});
+});

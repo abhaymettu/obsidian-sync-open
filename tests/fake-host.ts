@@ -109,7 +109,19 @@ export class FastFakeHost extends FakeHost {
 	previews: { path: string; subpath: string; stale: boolean }[] = [];
 	nudges = 0;
 	modifyWatchers = new Map<string, Set<() => void>>();
+	/** While set, the preview is being touched or scrolled: the swap waits for it to open. */
+	idleGate: Promise<void> | null = null;
+	idles = 0;
 
+	idle(onEnd?: (drop: () => void) => void): Promise<void> {
+		this.idles++;
+		const gate = this.idleGate;
+		if (!gate) return Promise.resolve();
+		return new Promise((r) => {
+			void gate.then(r);
+			onEnd?.(r);
+		});
+	}
 	nudge(): void {
 		this.nudges++;
 	}

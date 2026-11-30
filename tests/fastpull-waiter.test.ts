@@ -209,3 +209,67 @@ describe("a note already here, with fast-pull", () => {
 		expectClean();
 	});
 });
+
+describe("the swap to the real note waits for the person to stop touching and scrolling", () => {
+	it("holds the swap while the copy is being scrolled, then opens the note", async () => {
+		host.server = { result: NEW, afterMs: 100 };
+		const p = w.request(req("Daily/Brief"));
+		await vi.advanceTimersByTimeAsync(100);
+		let settle!: () => void;
+		host.idleGate = new Promise((r) => (settle = r));
+		host.arrive("Daily/Brief.md");
+		await vi.advanceTimersByTimeAsync(2000);
+		expect(host.opened).toEqual([]);
+		expect(w.waiting).toBe(true);
+		settle();
+		expect(await p).toBe("arrived");
+		expect(host.opened.length).toBe(1);
+		expectClean();
+	});
+
+	it("does not wait when no copy is on screen", async () => {
+		host.server = { result: null, afterMs: 50 };
+		host.idleGate = new Promise(() => undefined);
+		const p = w.request(req("Daily/Brief"));
+		await vi.advanceTimersByTimeAsync(50);
+		host.arrive("Daily/Brief.md");
+		expect(await p).toBe("arrived");
+		expect(host.idles).toBe(0);
+		expectClean();
+	});
+
+	it("opens nothing for a wait a newer link replaced while it held the swap", async () => {
+		host.server = { result: NEW, afterMs: 100 };
+		const p = w.request(req("Daily/Brief"));
+		await vi.advanceTimersByTimeAsync(100);
+		host.idleGate = new Promise(() => undefined);
+		host.arrive("Daily/Brief.md");
+		await flush();
+		host.server = { result: null, afterMs: 10 };
+		const p2 = w.request(req("Other", { timeoutMs: 1000 }));
+		expect(await p).toBe("superseded");
+		await vi.advanceTimersByTimeAsync(1000);
+		expect(await p2).toBe("timeout");
+		expect(host.opened).toEqual([]);
+		expectClean();
+	});
+
+	it("holds the switch back from a newer copy over a stale note the same way", async () => {
+		host.files.add("Daily/Brief.md");
+		host.indexedPaths.add("Daily/Brief.md");
+		host.local.set("Daily/Brief.md", { sha256: "old", mtimeMs: 1000 });
+		host.server = { result: NEW, afterMs: 90 };
+		const p = w.request(req("Daily/Brief"));
+		await vi.advanceTimersByTimeAsync(90);
+		expect(host.previews.length).toBe(1);
+		let settle!: () => void;
+		host.idleGate = new Promise((r) => (settle = r));
+		host.modify("Daily/Brief.md", { sha256: "new", mtimeMs: 2000 });
+		await vi.advanceTimersByTimeAsync(1000);
+		expect(host.opened.length).toBe(1);
+		settle();
+		expect(await p).toBe("arrived");
+		expect(host.opened.length).toBe(2);
+		expectClean();
+	});
+});

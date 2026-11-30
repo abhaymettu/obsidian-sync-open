@@ -1,6 +1,8 @@
 import { Notice, Platform, normalizePath, type App, type EventRef, type PaneType, type TAbstractFile, type TFile, type WorkspaceLeaf } from "obsidian";
 import { sha256Hex, type FastPull, type FetchResult, type Latest } from "./fastpull";
+import { painted, restoreScroll } from "./anchor";
 import { PREVIEW_VIEW, PreviewView } from "./preview";
+import { openState, type Capture } from "./swap";
 import { candidatePaths, type PaneMode, type Target } from "./target";
 import type { Host, NoticeHandle, Timers } from "./waiter";
 
@@ -35,6 +37,8 @@ export class ObsidianHost implements Host<TFile> {
 	/** The leaf showing the server's copy, while one is. */
 	private previewLeaf: WorkspaceLeaf | null = null;
 	private previewing: Promise<void> = Promise.resolve();
+	/** The last open lined the note up with the copy it replaced. */
+	private aligned = false;
 
 	/**
 	 * `onSync` hears each Obsidian Sync status change during a wait, for the timing command.
@@ -45,7 +49,14 @@ export class ObsidianHost implements Host<TFile> {
 		private onSync?: () => void,
 		private fastPull: () => FastPull | null = () => null,
 		private onNudge?: () => void,
+		/** Moves the note to where the person was reading the copy, once it has opened. */
+		private restore: (leaf: WorkspaceLeaf, cap: Capture, ready: () => void) => unknown = (leaf, cap, ready) => restoreScroll(leaf.view, cap, ready),
 	) {}
+
+	idle(onEnd?: (drop: () => void) => void): Promise<void> {
+		const v = this.previewLeaf?.view;
+		return v instanceof PreviewView ? v.gate.whenIdle(onEnd) : Promise.resolve();
+	}
 
 	nudge(): void {
 		this.onNudge?.();
@@ -143,11 +154,29 @@ export class ObsidianHost implements Host<TFile> {
 		const onPreview = pv && pv.view instanceof PreviewView && normalizePath(pv.view.path ?? "") === file.path;
 		const leaf = onPreview ? pv : this.app.workspace.getLeaf(paneArg(pane));
 		this.leaf = leaf;
-		await leaf.openFile(file, subpath ? { active: true, eState: { subpath } } : { active: true });
+		// Where the person is reading the copy: the note opens there, not back at the heading or the top.
+		const cap = onPreview ? (pv.view as PreviewView).capture() : null;
+		const eState = openState(subpath, cap);
+		// The copy stays on screen, still, until the note under it is drawn and lined up: no empty frames.
+		const lift = onPreview ? (pv.view as PreviewView).cover() : null;
+		try {
+			await leaf.openFile(file, eState ? { active: true, eState } : { active: true });
+			// Line the note up with the copy: where the person scrolled, or the heading where the copy showed it.
+			// An unscrolled copy with no heading sits at the top, as the note does.
+			this.aligned = !!cap && (cap.scrolled || !!subpath);
+			if (cap && this.aligned) await this.restore(leaf, cap, () => lift?.());
+			else if (lift) await painted(leaf.view);
+		} finally {
+			lift?.();
+		}
 	}
 
-	/** The jump after a late index: only if the leaf it opened in still shows that file. */
+	/**
+	 * The jump after a late index: only if the leaf it opened in still shows that file, and not when
+	 * the note was lined up with the copy on screen, which already shows the person where they are.
+	 */
 	reveal(file: TFile, subpath: string): void {
+		if (this.aligned) return;
 		const leaf = this.leaf;
 		const shown = (leaf?.view as { file?: TFile | null } | undefined)?.file;
 		if (leaf && shown?.path === file.path) leaf.setEphemeralState({ subpath });
