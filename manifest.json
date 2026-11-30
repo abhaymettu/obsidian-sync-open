@@ -1,7 +1,7 @@
 {
 	"id": "sync-open",
 	"name": "Sync Open",
-	"version": "0.1.1",
+	"version": "0.1.2",
 	"minAppVersion": "1.8.7",
 	"description": "Links that wait for sync. A sync-open link to a note that has not reached this device yet opens it the moment it arrives, instead of failing with File not found.",
 	"author": "Abhay Mettu",
