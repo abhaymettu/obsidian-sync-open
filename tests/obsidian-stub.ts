@@ -35,6 +35,9 @@ export class Setting {}
 export class ItemView {
 	contentEl = {};
 	constructor(public leaf: unknown) {}
+	setState(): Promise<void> {
+		return Promise.resolve();
+	}
 }
 export const MarkdownRenderer = { render: () => Promise.resolve() };
 export function requestUrl(): Promise<never> {

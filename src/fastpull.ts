@@ -59,8 +59,11 @@ export class FastPull {
 		private timeoutMs = FETCH_TIMEOUT_MS,
 	) {}
 
-	/** The server's copy of the note a link names. `have` is the sha256 of the copy on this device, if any. */
-	fetch(linkpath: string, have?: string): Promise<FetchResult> {
+	/**
+	 * The server's copy of the note a link names. `have` is the sha256 of the copy on this device, if any.
+	 * `onEnd` gets a function that drops the request: it resolves null at once and clears the timer.
+	 */
+	fetch(linkpath: string, have?: string, onEnd?: (drop: () => void) => void): Promise<FetchResult> {
 		const headers: Record<string, string> = { Authorization: `Bearer ${this.config.token}` };
 		if (have) headers["If-None-Match"] = `"${have}"`;
 		const url = `${this.config.url}/v1/note?path=${encodeURIComponent(linkpath)}`;
@@ -73,6 +76,7 @@ export class FastPull {
 				this.timers.clearTimeout(to);
 				resolve(r);
 			};
+			onEnd?.(() => finish(null));
 			this.http({ url, headers }).then(
 				(res) => finish(res.status === 304 ? "same" : res.status === 200 && isLatest(res.json) ? res.json : null),
 				() => finish(null),

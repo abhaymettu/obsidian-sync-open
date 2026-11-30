@@ -110,10 +110,16 @@ export class FastFakeHost extends FakeHost {
 	nudge(): void {
 		this.nudges++;
 	}
-	latest(t: { linkpath: string }, have?: string): Promise<FetchResult> {
+	latest(t: { linkpath: string }, have?: string, onEnd?: (drop: () => void) => void): Promise<FetchResult> {
 		this.asked.push({ linkpath: t.linkpath, have });
 		const { result, afterMs } = this.server;
-		return new Promise((r) => this.timers.setTimeout(() => r(result), afterMs));
+		return new Promise((r) => {
+			const id = this.timers.setTimeout(() => r(result), afterMs);
+			onEnd?.(() => {
+				this.timers.clearTimeout(id);
+				r(null);
+			});
+		});
 	}
 	fingerprint(f: FakeFile): Promise<{ sha256: string; mtimeMs: number }> {
 		return Promise.resolve(this.local.get(f.path) ?? { sha256: "none", mtimeMs: 0 });

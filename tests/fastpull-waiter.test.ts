@@ -51,9 +51,10 @@ describe("a note not synced yet, with fast-pull", () => {
 		await vi.advanceTimersByTimeAsync(100);
 		host.arrive("Daily/Brief.md");
 		expect(await p).toBe("arrived");
+		// The fetch still in flight is dropped with the wait: no timer of it outlives the wait.
+		expectClean();
 		await vi.advanceTimersByTimeAsync(300);
 		expect(host.previews).toEqual([]);
-		expectClean();
 	});
 
 	it.each([[null], ["same" as const]])("waits as before when the server answers %j", async (result) => {

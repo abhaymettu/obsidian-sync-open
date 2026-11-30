@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { App } from "obsidian";
 import { Events, Platform } from "./obsidian-stub";
 import { ObsidianHost, paneArg } from "../src/host";
+import { PREVIEW_VIEW, PreviewView } from "../src/preview";
 import { parseTarget } from "../src/target";
 
 const stubEvents = (o: unknown) => o as Events;
@@ -146,5 +147,43 @@ describe("ObsidianHost sync timing", () => {
 		off();
 		sync.trigger("status-change");
 		expect(n).toBe(2);
+	});
+});
+
+describe("ObsidianHost.preview", () => {
+	/** A leaf that does what Obsidian's setViewState does: makes the view, then hands it the state. */
+	function previewApp() {
+		const opened: string[] = [];
+		const shown: string[] = [];
+		const leaf = {
+			view: null as PreviewView | null,
+			async setViewState(vs: { type: string; state?: unknown }) {
+				const view = new PreviewView(leaf as never);
+				view.onOpenLocal = (p) => opened.push(p);
+				view.show = (st) => {
+					shown.push(st.latest.path);
+					return Promise.resolve();
+				};
+				leaf.view = view;
+				await view.setState(vs.state ?? {}, { history: false });
+			},
+		};
+		const { app } = fakeApp();
+		(app as unknown as { workspace: unknown }).workspace = { getLeaf: () => leaf };
+		return { app, opened, shown, leaf };
+	}
+	const latest = { path: "Daily/Brief.md", content: "# Brief\n", sha256: "a".repeat(64), mtimeMs: 2 };
+
+	it("shows the server copy and does not take the restore path", async () => {
+		const { app, opened, shown } = previewApp();
+		await new ObsidianHost(app).preview(latest, "", "current", false);
+		expect(shown).toEqual(["Daily/Brief.md"]);
+		expect(opened).toEqual([]);
+	});
+
+	it("a restored preview, which has only the path, opens the note itself", async () => {
+		const { opened, leaf } = previewApp();
+		await leaf.setViewState({ type: PREVIEW_VIEW, state: { path: "Daily/Brief.md" } });
+		expect(opened).toEqual(["Daily/Brief.md"]);
 	});
 });

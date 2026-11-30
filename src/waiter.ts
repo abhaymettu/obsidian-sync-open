@@ -32,8 +32,11 @@ export interface Host<F> {
 	timers: Timers;
 	/** Ask the sync tool to try now (Obsidian Sync: clear its reconnect backoff). Optional. */
 	nudge?(): void;
-	/** The fast-pull server's copy of the note; null when fast-pull is off or fails. `have` is this device's sha256. Optional. */
-	latest?(target: Target, have?: string): Promise<FetchResult>;
+	/**
+	 * The fast-pull server's copy of the note; null when fast-pull is off or fails. `have` is this device's sha256.
+	 * `onEnd` receives a function that drops the request (resolving null and clearing its timer). Optional.
+	 */
+	latest?(target: Target, have?: string, onEnd?: (drop: () => void) => void): Promise<FetchResult>;
 	/** The sha256 and mtime of this device's copy. Needed with `latest`. */
 	fingerprint?(file: F): Promise<{ sha256: string; mtimeMs: number }>;
 	/** Show the server's copy read-only. `stale`: in the leaf that just opened this device's older copy. */
@@ -139,7 +142,7 @@ export class Waiter<F> {
 	private async pull(p: Pending, req: Request): Promise<void> {
 		const { host } = this;
 		if (!host.latest || !host.preview) return;
-		const r = await host.latest(req.target);
+		const r = await host.latest(req.target, undefined, (drop) => p.disposers.push(drop));
 		if (this.pending !== p || p.found || !r || r === "same") return;
 		p.previewing = true;
 		try {
@@ -181,7 +184,7 @@ export class Waiter<F> {
 		const late = subpath && !this.host.indexed(file) && !(await this.indexed(p, file, grace));
 		if (this.pending !== p) return;
 		// A note already here may be older than the server's: ask while it opens, not after.
-		const fresh = outcome === "opened" ? this.askFresh(file, req) : null;
+		const fresh = outcome === "opened" ? this.askFresh(p, file, req) : null;
 		try {
 			await this.host.open(file, subpath, req.pane);
 		} catch (e) {
@@ -205,12 +208,12 @@ export class Waiter<F> {
 		if (this.pending === p) this.end(p, outcome);
 	}
 
-	private askFresh(file: F, req: Request): Promise<{ local: { sha256: string; mtimeMs: number }; r: FetchResult } | null> | null {
+	private askFresh(p: Pending, file: F, req: Request): Promise<{ local: { sha256: string; mtimeMs: number }; r: FetchResult } | null> | null {
 		const { host } = this;
 		if (!host.latest || !host.fingerprint || !host.preview || !host.watchModify) return null;
 		const latest = host.latest.bind(host);
 		return host.fingerprint(file).then(
-			async (local) => ({ local, r: await latest(req.target, local.sha256) }),
+			async (local) => ({ local, r: await latest(req.target, local.sha256, (drop) => p.disposers.push(drop)) }),
 			() => null,
 		);
 	}

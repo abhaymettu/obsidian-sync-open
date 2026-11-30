@@ -51,9 +51,9 @@ export class ObsidianHost implements Host<TFile> {
 		this.onNudge?.();
 	}
 
-	latest(target: Target, have?: string): Promise<FetchResult> {
+	latest(target: Target, have?: string, onEnd?: (drop: () => void) => void): Promise<FetchResult> {
 		const fp = this.fastPull();
-		return fp ? fp.fetch(target.linkpath, have) : Promise.resolve(null);
+		return fp ? fp.fetch(target.linkpath, have, onEnd) : Promise.resolve(null);
 	}
 
 	async fingerprint(file: TFile): Promise<{ sha256: string; mtimeMs: number }> {
@@ -71,7 +71,8 @@ export class ObsidianHost implements Host<TFile> {
 	preview(latest: Latest, subpath: string, pane: PaneMode, stale: boolean): Promise<void> {
 		const run = async () => {
 			const leaf = stale && this.leaf ? this.leaf : this.app.workspace.getLeaf(paneArg(pane));
-			await leaf.setViewState({ type: PREVIEW_VIEW, active: true, state: { path: latest.path } });
+			// No path in the state: a path alone marks a restored preview, which opens the note itself.
+			await leaf.setViewState({ type: PREVIEW_VIEW, active: true, state: {} });
 			const view = leaf.view;
 			if (!(view instanceof PreviewView)) return;
 			this.previewLeaf = leaf;

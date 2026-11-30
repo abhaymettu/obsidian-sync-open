@@ -75,6 +75,16 @@ describe("FastPull.fetch", () => {
 		expect(vi.getTimerCount()).toBe(0);
 	});
 
+	it("a dropped request is null at once and leaves no timer", async () => {
+		const { fp } = make(() => new Promise(() => undefined));
+		let drop = () => undefined as void;
+		const got = fp.fetch("Daily/Brief", undefined, (d) => (drop = d));
+		expect(vi.getTimerCount()).toBe(1);
+		drop();
+		expect(await got).toBeNull();
+		expect(vi.getTimerCount()).toBe(0);
+	});
+
 	it("clears its timer when the answer comes first", async () => {
 		const { fp } = make(() => Promise.resolve({ status: 200, json: LATEST }));
 		await fp.fetch("Daily/Brief");
