@@ -1,4 +1,6 @@
 import { Notice, Platform, normalizePath, type App, type EventRef, type PaneType, type TAbstractFile, type TFile, type WorkspaceLeaf } from "obsidian";
+import { sha256Hex, type FastPull, type FetchResult, type Latest } from "./fastpull";
+import { PREVIEW_VIEW, PreviewView } from "./preview";
 import { candidatePaths, type PaneMode, type Target } from "./target";
 import type { Host, NoticeHandle, Timers } from "./waiter";
 
@@ -30,12 +32,55 @@ export class ObsidianHost implements Host<TFile> {
 	};
 
 	private leaf: WorkspaceLeaf | null = null;
+	/** The leaf showing the server's copy, while one is. */
+	private previewLeaf: WorkspaceLeaf | null = null;
+	private previewing: Promise<void> = Promise.resolve();
 
-	/** `onSync` hears each Obsidian Sync status change during a wait, for the timing command. */
+	/**
+	 * `onSync` hears each Obsidian Sync status change during a wait, for the timing command.
+	 * `fastPull` gives the fast-pull client when one is set up; `onNudge` asks Sync to try now.
+	 */
 	constructor(
 		private app: App,
 		private onSync?: () => void,
+		private fastPull: () => FastPull | null = () => null,
+		private onNudge?: () => void,
 	) {}
+
+	nudge(): void {
+		this.onNudge?.();
+	}
+
+	latest(target: Target, have?: string): Promise<FetchResult> {
+		const fp = this.fastPull();
+		return fp ? fp.fetch(target.linkpath, have) : Promise.resolve(null);
+	}
+
+	async fingerprint(file: TFile): Promise<{ sha256: string; mtimeMs: number }> {
+		return { sha256: await sha256Hex(await this.app.vault.read(file)), mtimeMs: file.stat.mtime };
+	}
+
+	watchModify(file: TFile, changed: () => void): () => void {
+		const { vault } = this.app;
+		const ref = vault.on("modify", (f) => {
+			if (f.path === file.path) changed();
+		});
+		return () => vault.offref(ref);
+	}
+
+	preview(latest: Latest, subpath: string, pane: PaneMode, stale: boolean): Promise<void> {
+		const run = async () => {
+			const leaf = stale && this.leaf ? this.leaf : this.app.workspace.getLeaf(paneArg(pane));
+			await leaf.setViewState({ type: PREVIEW_VIEW, active: true, state: { path: latest.path } });
+			const view = leaf.view;
+			if (!(view instanceof PreviewView)) return;
+			this.previewLeaf = leaf;
+			this.leaf = leaf;
+			await view.show({ latest, subpath, stale });
+		};
+		this.previewing = this.previewing.then(run, run);
+		return this.previewing;
+	}
 
 	resolve(target: Target): TFile | null {
 		const { vault, metadataCache } = this.app;
@@ -85,7 +130,12 @@ export class ObsidianHost implements Host<TFile> {
 	 * the link index can lag the vault, and openLinkText then creates an empty duplicate note.
 	 */
 	async open(file: TFile, subpath: string, pane: PaneMode): Promise<void> {
-		const leaf = this.app.workspace.getLeaf(paneArg(pane));
+		// A preview still rendering finishes first, so the note always lands on top of it, never under.
+		await this.previewing.catch(() => undefined);
+		const pv = this.previewLeaf;
+		this.previewLeaf = null;
+		const onPreview = pv && pv.view instanceof PreviewView && normalizePath(pv.view.path ?? "") === file.path;
+		const leaf = onPreview ? pv : this.app.workspace.getLeaf(paneArg(pane));
 		this.leaf = leaf;
 		await leaf.openFile(file, subpath ? { active: true, eState: { subpath } } : { active: true });
 	}

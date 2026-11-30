@@ -1,3 +1,4 @@
+import { caughtUp, serverIsNewer, type FetchResult, type Latest } from "./fastpull";
 import { formatSeconds, labelOf, mayMatch, type PaneMode, type Request, type Target } from "./target";
 
 /** A notice the waiter can take down. */
@@ -29,12 +30,22 @@ export interface Host<F> {
 	/** Show a notice. Duration 0 keeps it up until hidden. `onClick` runs when it is clicked. */
 	notify(message: string, duration: number, onClick?: () => void): NoticeHandle;
 	timers: Timers;
+	/** Ask the sync tool to try now (Obsidian Sync: clear its reconnect backoff). Optional. */
+	nudge?(): void;
+	/** The fast-pull server's copy of the note; null when fast-pull is off or fails. `have` is this device's sha256. Optional. */
+	latest?(target: Target, have?: string): Promise<FetchResult>;
+	/** The sha256 and mtime of this device's copy. Needed with `latest`. */
+	fingerprint?(file: F): Promise<{ sha256: string; mtimeMs: number }>;
+	/** Show the server's copy read-only. `stale`: in the leaf that just opened this device's older copy. */
+	preview?(latest: Latest, subpath: string, pane: PaneMode, stale: boolean): Promise<void>;
+	/** Call back when the file's content changes. Returns the unsubscribe. */
+	watchModify?(file: F, changed: () => void): () => void;
 }
 
 export type Outcome = "opened" | "arrived" | "created" | "timeout" | "cancelled" | "superseded" | "failed";
 
 /** The steps of one link, for the timing command. */
-export type Step = "waiting" | "found" | "indexed" | "opened" | "revealed";
+export type Step = "waiting" | "found" | "indexed" | "opened" | "revealed" | "preview" | "fresh";
 
 export interface WaiterOptions {
 	/** Backstop re-check while waiting, for sync tools that write without a vault event. Ramps up to it from RAMP_MS. */
@@ -47,9 +58,9 @@ export interface WaiterOptions {
 	onStep?: (step: Step) => void;
 }
 
-/** First re-checks come fast: the cost is one map lookup each, and a missed event then costs 150 ms, not 1 s. */
-export const RAMP_MS: readonly number[] = [150, 300, 500];
-export const INDEX_GRACE_MS = 250;
+/** First re-checks come fast: the cost is one map lookup each, and a missed event then costs 50 ms, not 1 s. */
+export const RAMP_MS: readonly number[] = [50, 100, 150, 250, 400, 600];
+export const INDEX_GRACE_MS = 120;
 
 interface Pending {
 	label: string;
@@ -57,6 +68,8 @@ interface Pending {
 	notice: NoticeHandle | null;
 	settle: (o: Outcome) => void;
 	found: boolean;
+	/** The server's copy is on screen. */
+	previewing: boolean;
 }
 
 /** Opens one link at a time, waiting for its file to arrive if it is not in the vault yet. */
@@ -87,7 +100,7 @@ export class Waiter<F> {
 		const label = labelOf(req.target);
 		const now = host.resolve(req.target);
 		return new Promise<Outcome>((resolve) => {
-			const p: Pending = { label, disposers: [], notice: null, settle: resolve, found: false };
+			const p: Pending = { label, disposers: [], notice: null, settle: resolve, found: false, previewing: false };
 			this.pending = p;
 			if (now) {
 				p.found = true;
@@ -117,7 +130,28 @@ export class Waiter<F> {
 				// Only this wait's notice ends this wait: a fading notice from an older one does nothing.
 				if (this.pending === p) this.stop("cancelled");
 			});
+			host.nudge?.();
+			void this.pull(p, req);
 		});
+	}
+
+	/** Race sync with the fast-pull server: if the server answers first, show its copy until the note lands. */
+	private async pull(p: Pending, req: Request): Promise<void> {
+		const { host } = this;
+		if (!host.latest || !host.preview) return;
+		const r = await host.latest(req.target);
+		if (this.pending !== p || p.found || !r || r === "same") return;
+		p.previewing = true;
+		try {
+			await host.preview(r, req.target.subpath, req.pane, false);
+		} catch {
+			p.previewing = false;
+			return;
+		}
+		if (this.pending !== p || p.found) return;
+		p.notice?.hide();
+		p.notice = null;
+		this.options.onStep?.("preview");
 	}
 
 	/** Stop the current wait, if any. */
@@ -146,6 +180,8 @@ export class Waiter<F> {
 		const grace = Math.min(this.options.indexGraceMs ?? INDEX_GRACE_MS, this.options.indexWaitMs);
 		const late = subpath && !this.host.indexed(file) && !(await this.indexed(p, file, grace));
 		if (this.pending !== p) return;
+		// A note already here may be older than the server's: ask while it opens, not after.
+		const fresh = outcome === "opened" ? this.askFresh(file, req) : null;
 		try {
 			await this.host.open(file, subpath, req.pane);
 		} catch (e) {
@@ -165,7 +201,61 @@ export class Waiter<F> {
 				this.options.onStep?.("revealed");
 			}
 		}
+		if (fresh && this.pending === p && (await this.freshen(p, file, req, fresh))) return;
 		if (this.pending === p) this.end(p, outcome);
+	}
+
+	private askFresh(file: F, req: Request): Promise<{ local: { sha256: string; mtimeMs: number }; r: FetchResult } | null> | null {
+		const { host } = this;
+		if (!host.latest || !host.fingerprint || !host.preview || !host.watchModify) return null;
+		const latest = host.latest.bind(host);
+		return host.fingerprint(file).then(
+			async (local) => ({ local, r: await latest(req.target, local.sha256) }),
+			() => null,
+		);
+	}
+
+	/**
+	 * If the server's copy is newer than the one just opened, show it in that leaf and switch back to
+	 * the note once sync brings this device up to it. Returns true when it took over ending the wait.
+	 */
+	private async freshen(p: Pending, file: F, req: Request, ask: NonNullable<ReturnType<Waiter<F>["askFresh"]>>): Promise<boolean> {
+		const { host } = this;
+		const got = await ask;
+		if (this.pending !== p || !got || !got.r || got.r === "same" || !serverIsNewer(got.local, got.r)) return false;
+		const latest = got.r;
+		const { subpath } = req.target;
+		let busy = false;
+		const check = async () => {
+			if (busy || this.pending !== p) return;
+			busy = true;
+			try {
+				const now = await host.fingerprint!(file);
+				if (this.pending !== p || !caughtUp(now, latest)) return;
+				await host.open(file, subpath, req.pane);
+				if (this.pending === p) this.end(p, "arrived");
+			} catch {
+				// a failed read or open leaves the copy on screen; the timeout ends the wait
+			} finally {
+				busy = false;
+			}
+		};
+		p.disposers.push(host.watchModify!(file, () => void check()));
+		const to = host.timers.setTimeout(() => this.pending === p && this.end(p, "timeout"), req.timeoutMs);
+		p.disposers.push(() => host.timers.clearTimeout(to));
+		p.previewing = true;
+		try {
+			await host.preview!(latest, subpath, req.pane, true);
+		} catch {
+			p.previewing = false;
+			return false;
+		}
+		if (this.pending !== p) return true;
+		this.options.onStep?.("fresh");
+		host.nudge?.();
+		// Sync may have written the newer copy while the preview rendered.
+		void check();
+		return true;
 	}
 
 	/** Resolves true once the file is indexed, false after `ms` or when the wait ends. */
@@ -190,8 +280,10 @@ export class Waiter<F> {
 
 	private async expire(p: Pending, req: Request): Promise<void> {
 		if (this.pending !== p || p.found) return;
-		if (!req.create) {
-			this.host.notify(`Still not synced after ${formatSeconds(req.timeoutMs)}: ${p.label}`, 8000);
+		// The server has the note, so creating an empty one here would only collide with it when sync lands.
+		if (!req.create || p.previewing) {
+			const tail = p.previewing ? " (showing the server's copy)" : "";
+			this.host.notify(`Still not synced after ${formatSeconds(req.timeoutMs)}: ${p.label}${tail}`, 8000);
 			this.end(p, "timeout");
 			return;
 		}

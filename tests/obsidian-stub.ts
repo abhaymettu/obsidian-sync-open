@@ -32,3 +32,11 @@ export class Events {
 }
 export class PluginSettingTab {}
 export class Setting {}
+export class ItemView {
+	contentEl = {};
+	constructor(public leaf: unknown) {}
+}
+export const MarkdownRenderer = { render: () => Promise.resolve() };
+export function requestUrl(): Promise<never> {
+	return Promise.reject(new Error("no network in tests"));
+}

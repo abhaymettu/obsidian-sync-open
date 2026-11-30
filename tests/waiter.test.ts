@@ -94,7 +94,7 @@ describe("note not synced yet", () => {
 		expectClean();
 	});
 
-	it("re-checks at 150, 450 and 950 ms, then once a second", async () => {
+	it("re-checks at 50, 150, 300, 550, 950 and 1550 ms, then once a second", async () => {
 		const spy = vi.spyOn(host, "resolve");
 		const p = w.request(req("Brief"));
 		const at = async (ms: number) => {
@@ -102,12 +102,15 @@ describe("note not synced yet", () => {
 			return spy.mock.calls.length;
 		};
 		expect(await at(0)).toBe(1);
-		expect(await at(150)).toBe(2);
-		expect(await at(300)).toBe(3);
-		expect(await at(500)).toBe(4);
-		expect(await at(999)).toBe(4);
-		expect(await at(1)).toBe(5);
-		expect(await at(1000)).toBe(6);
+		expect(await at(50)).toBe(2);
+		expect(await at(100)).toBe(3);
+		expect(await at(150)).toBe(4);
+		expect(await at(250)).toBe(5);
+		expect(await at(400)).toBe(6);
+		expect(await at(599)).toBe(6);
+		expect(await at(1)).toBe(7);
+		expect(await at(999)).toBe(7);
+		expect(await at(1)).toBe(8);
 		w.stop();
 		expect(await p).toBe("cancelled");
 		expectClean();

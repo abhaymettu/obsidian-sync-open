@@ -19,6 +19,39 @@ export function normalizeSettings(raw: unknown): Settings {
 	return s;
 }
 
+/** Rows for the optional fast-pull server. They live in this device's local storage, not in data.json. */
+export function fastPullRows(plugin: SyncOpenPlugin): { name: string; desc: string; render: (s: Setting) => void }[] {
+	const cfg = () => plugin.fastPullRaw();
+	return [
+		{
+			name: "Fast-pull server",
+			desc: "Optional. A server you run that serves your vault's notes, so a link shows the latest copy before sync delivers it. Kept on this device only.",
+			render: (s) =>
+				s.addText((t) =>
+					t
+						.setPlaceholder("https://")
+						.setValue(cfg().url)
+						.onChange((v) => plugin.setFastPull({ ...cfg(), url: v })),
+				),
+		},
+		{
+			name: "Fast-pull token",
+			desc: "Kept on this device only.",
+			render: (s) =>
+				s.addText((t) => {
+					t.inputEl.type = "password";
+					t.inputEl.autocomplete = "off";
+					t.setValue(cfg().token).onChange((v) => plugin.setFastPull({ ...cfg(), token: v }));
+				}),
+		},
+		{
+			name: "Test fast-pull",
+			desc: "",
+			render: (s) => s.addButton((b) => b.setButtonText("Test").onClick(() => void plugin.testFastPull())),
+		},
+	];
+}
+
 const TEXT = {
 	wait: { name: "Wait up to", desc: "Seconds to wait for a linked note that has not reached this device yet. A link can set its own." },
 	notice: { name: "Show a notice while waiting", desc: "Click the notice to stop waiting." },
@@ -40,6 +73,7 @@ export class SyncOpenSettingTab extends PluginSettingTab {
 			{ ...TEXT.wait, control: { type: "slider", key: "timeoutSeconds", min: 5, max: 120, step: 5 } },
 			{ ...TEXT.notice, control: { type: "toggle", key: "showWaiting" } },
 			{ ...TEXT.pane, control: { type: "dropdown", key: "pane", options: PANE_OPTIONS } },
+			...fastPullRows(this.plugin).map((r) => ({ name: r.name, desc: r.desc, render: (s: Setting) => r.render(s) })),
 		];
 	}
 
@@ -69,5 +103,6 @@ export class SyncOpenSettingTab extends PluginSettingTab {
 			.setName(TEXT.pane.name)
 			.setDesc(TEXT.pane.desc)
 			.addDropdown((d) => d.addOptions(PANE_OPTIONS).setValue(s.pane).onChange((v) => this.setControlValue("pane", v)));
+		for (const r of fastPullRows(this.plugin)) r.render(new Setting(containerEl).setName(r.name).setDesc(r.desc));
 	}
 }

@@ -1,0 +1,16 @@
+.sync-open-preview-bar {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: var(--size-4-2);
+	padding: var(--size-4-1) var(--size-4-3);
+	margin-bottom: var(--size-4-2);
+	font-size: var(--font-ui-small);
+	color: var(--text-muted);
+	border-bottom: var(--border-width) solid var(--background-modifier-border);
+}
+
+.sync-open-preview-body {
+	padding: 0 var(--size-4-3);
+	user-select: text;
+}

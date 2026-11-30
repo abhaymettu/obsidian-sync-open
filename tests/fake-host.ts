@@ -1,3 +1,4 @@
+import type { FetchResult, Latest } from "../src/fastpull";
 import { parseTarget, type PaneMode, type Request, type Target } from "../src/target";
 import type { Host, NoticeHandle } from "../src/waiter";
 
@@ -94,4 +95,47 @@ export class FakeHost implements Host<FakeFile> {
 
 export function req(file: string, extra: Partial<Request> = {}): Request {
 	return { target: parseTarget(file), timeoutMs: 20000, pane: "current", create: false, ...extra };
+}
+
+/** A FakeHost with a fast-pull server, a sync tool to nudge, and file contents to fingerprint. */
+export class FastFakeHost extends FakeHost {
+	/** What the server answers, and after how long. */
+	server: { result: FetchResult; afterMs: number } = { result: null, afterMs: 100 };
+	asked: { linkpath: string; have?: string }[] = [];
+	local = new Map<string, { sha256: string; mtimeMs: number }>();
+	previews: { path: string; subpath: string; stale: boolean }[] = [];
+	nudges = 0;
+	modifyWatchers = new Map<string, Set<() => void>>();
+
+	nudge(): void {
+		this.nudges++;
+	}
+	latest(t: { linkpath: string }, have?: string): Promise<FetchResult> {
+		this.asked.push({ linkpath: t.linkpath, have });
+		const { result, afterMs } = this.server;
+		return new Promise((r) => this.timers.setTimeout(() => r(result), afterMs));
+	}
+	fingerprint(f: FakeFile): Promise<{ sha256: string; mtimeMs: number }> {
+		return Promise.resolve(this.local.get(f.path) ?? { sha256: "none", mtimeMs: 0 });
+	}
+	preview(latest: Latest, subpath: string, _pane: PaneMode, stale: boolean): Promise<void> {
+		this.previews.push({ path: latest.path, subpath, stale });
+		return Promise.resolve();
+	}
+	watchModify(f: FakeFile, changed: () => void): () => void {
+		const s = this.modifyWatchers.get(f.path) ?? new Set();
+		s.add(changed);
+		this.modifyWatchers.set(f.path, s);
+		return () => s.delete(changed);
+	}
+	/** Sync writes new content into a file already here. */
+	modify(path: string, fp: { sha256: string; mtimeMs: number }): void {
+		this.local.set(path, fp);
+		for (const w of [...(this.modifyWatchers.get(path) ?? [])]) w();
+	}
+	listeners(): number {
+		let n = super.listeners();
+		for (const s of this.modifyWatchers.values()) n += s.size;
+		return n;
+	}
 }
