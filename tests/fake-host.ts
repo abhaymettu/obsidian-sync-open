@@ -46,8 +46,11 @@ export class FakeHost implements Host<FakeFile> {
 		this.indexWatchers.set(f.path, s);
 		return () => s.delete(done);
 	}
+	/** Runs inside open(), for things that happen while a note opens. */
+	onOpen: ((f: FakeFile) => void) | null = null;
 	open(f: FakeFile, subpath: string, pane: PaneMode): Promise<void> {
 		this.opened.push({ path: f.path, subpath, pane, indexed: this.indexedPaths.has(f.path) });
+		this.onOpen?.(f);
 		return Promise.resolve();
 	}
 	reveal(f: FakeFile, subpath: string): void {
@@ -121,8 +124,12 @@ export class FastFakeHost extends FakeHost {
 			});
 		});
 	}
+	/** While set, fingerprint reads what is on disk at the call and answers once the gate opens. */
+	fpGate: Promise<void> | null = null;
 	fingerprint(f: FakeFile): Promise<{ sha256: string; mtimeMs: number }> {
-		return Promise.resolve(this.local.get(f.path) ?? { sha256: "none", mtimeMs: 0 });
+		const fp = this.local.get(f.path) ?? { sha256: "none", mtimeMs: 0 };
+		const gate = this.fpGate;
+		return gate ? gate.then(() => fp) : Promise.resolve(fp);
 	}
 	preview(latest: Latest, subpath: string, _pane: PaneMode, stale: boolean): Promise<void> {
 		this.previews.push({ path: latest.path, subpath, stale });

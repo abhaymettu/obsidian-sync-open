@@ -50,6 +50,7 @@ function confirmServer(app: App, url: string): Promise<boolean> {
 export default class SyncOpenPlugin extends Plugin {
 	settings: Settings = { ...DEFAULT_SETTINGS };
 	waiter!: Waiter<import("obsidian").TFile>;
+	private host!: ObsidianHost;
 	private timeline = new Timeline(() => performance.now());
 	private ready: Promise<void> = Promise.resolve();
 	private nudger = new SyncNudger(this.app, () => performance.now());
@@ -58,12 +59,12 @@ export default class SyncOpenPlugin extends Plugin {
 	async onload(): Promise<void> {
 		this.timeline.loaded();
 		this.loadFastPull();
-		const host = new ObsidianHost(
+		const host = (this.host = new ObsidianHost(
 			this.app,
 			() => this.timeline.mark("sync status"),
 			() => this.fastPull,
 			() => this.nudge("link"),
-		);
+		));
 		this.waiter = new Waiter(host, {
 			recheckMs: 1000,
 			indexWaitMs: 3000,
@@ -236,7 +237,8 @@ export default class SyncOpenPlugin extends Plugin {
 	/** The preview's "this device's copy" button, or a restored preview: show the note itself. */
 	private openLocal(view: PreviewView, path: string): void {
 		const file: TFile | null = this.app.vault.getFileByPath(path);
-		if (this.waiter.waiting) this.waiter.stop("cancelled");
+		// Only leaving the copy the wait is showing ends the wait; a preview restored elsewhere does not.
+		if (this.waiter.waiting && this.host.showsPreview(view.leaf)) this.waiter.stop("cancelled");
 		if (file) void view.leaf.openFile(file);
 		else view.leaf.detach();
 	}

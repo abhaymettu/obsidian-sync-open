@@ -151,6 +151,16 @@ describe("note not synced yet", () => {
 		expectClean();
 	});
 
+	it("jumps to #heading when indexing finishes while the note is opening", async () => {
+		const p = w.request(req("Daily/Brief#Today"));
+		host.arrive("Daily/Brief.md", { indexed: false });
+		host.onOpen = (f) => host.index(f.path);
+		await vi.advanceTimersByTimeAsync(250);
+		expect(await p).toBe("arrived");
+		expect(host.revealed).toEqual([{ path: "Daily/Brief.md", subpath: "#Today" }]);
+		expectClean();
+	});
+
 	it("an existing note that is not indexed yet opens within the grace, not after 3 s", async () => {
 		host.files.add("Daily/Brief.md");
 		const p = w.request(req("Daily/Brief#Today"));

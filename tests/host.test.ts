@@ -181,6 +181,15 @@ describe("ObsidianHost.preview", () => {
 		expect(opened).toEqual([]);
 	});
 
+	it("knows which leaf shows the copy the wait is on, so a restored preview elsewhere leaves the wait alone", async () => {
+		const { app, leaf } = previewApp();
+		const host = new ObsidianHost(app);
+		expect(host.showsPreview(leaf as never)).toBe(false);
+		await host.preview(latest, "", "current", false);
+		expect(host.showsPreview(leaf as never)).toBe(true);
+		expect(host.showsPreview({} as never)).toBe(false);
+	});
+
 	it("a restored preview, which has only the path, opens the note itself", async () => {
 		const { opened, leaf } = previewApp();
 		await leaf.setViewState({ type: PREVIEW_VIEW, state: { path: "Daily/Brief.md" } });

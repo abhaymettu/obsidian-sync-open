@@ -130,6 +130,11 @@ export class ObsidianHost implements Host<TFile> {
 	 * Opens the file already resolved. Not openLinkText: right after a sync tool writes a file,
 	 * the link index can lag the vault, and openLinkText then creates an empty duplicate note.
 	 */
+	/** True while this leaf shows the server's copy for the current wait. */
+	showsPreview(leaf: WorkspaceLeaf): boolean {
+		return this.previewLeaf === leaf;
+	}
+
 	async open(file: TFile, subpath: string, pane: PaneMode): Promise<void> {
 		// A preview still rendering finishes first, so the note always lands on top of it, never under.
 		await this.previewing.catch(() => undefined);

@@ -164,6 +164,39 @@ describe("a note already here, with fast-pull", () => {
 		expectClean();
 	});
 
+	it("asks the server nothing once the wait ends while this device's copy is being read", async () => {
+		host.local.set("Daily/Brief.md", { sha256: "old", mtimeMs: 1000 });
+		host.server = { result: NEW, afterMs: 90 };
+		let open!: () => void;
+		host.fpGate = new Promise((r) => (open = r));
+		const p = w.request(req("Daily/Brief"));
+		await flush();
+		w.stop();
+		open();
+		await flush();
+		expect(host.asked).toEqual([]);
+		expect(await p).not.toBe("arrived");
+		expectClean();
+	});
+
+	it("switches back when sync's write lands while an earlier write is still being read", async () => {
+		host.local.set("Daily/Brief.md", { sha256: "old", mtimeMs: 1000 });
+		host.server = { result: NEW, afterMs: 90 };
+		const p = w.request(req("Daily/Brief"));
+		await vi.advanceTimersByTimeAsync(90);
+		expect(host.previews.length).toBe(1);
+		let open!: () => void;
+		host.fpGate = new Promise((r) => (open = r));
+		host.modify("Daily/Brief.md", { sha256: "mid", mtimeMs: 1500 });
+		host.modify("Daily/Brief.md", { sha256: "new", mtimeMs: 2000 });
+		host.fpGate = null;
+		open();
+		await flush();
+		expect(await p).toBe("arrived");
+		expect(host.opened.length).toBe(2);
+		expectClean();
+	});
+
 	it("opens this device's copy as before when the server is slow or down", async () => {
 		host.local.set("Daily/Brief.md", { sha256: "old", mtimeMs: 1000 });
 		host.server = { result: null, afterMs: 2500 };

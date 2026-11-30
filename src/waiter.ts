@@ -213,7 +213,11 @@ export class Waiter<F> {
 		if (!host.latest || !host.fingerprint || !host.preview || !host.watchModify) return null;
 		const latest = host.latest.bind(host);
 		return host.fingerprint(file).then(
-			async (local) => ({ local, r: await latest(req.target, local.sha256, (drop) => p.disposers.push(drop)) }),
+			async (local) => {
+				// The wait may have ended while this device's copy was read: then ask nothing.
+				if (this.pending !== p) return { local, r: null };
+				return { local, r: await latest(req.target, local.sha256, (drop) => p.disposers.push(drop)) };
+			},
 			() => null,
 		);
 	}
@@ -229,8 +233,14 @@ export class Waiter<F> {
 		const latest = got.r;
 		const { subpath } = req.target;
 		let busy = false;
+		let again = false;
 		const check = async () => {
-			if (busy || this.pending !== p) return;
+			if (this.pending !== p) return;
+			// A write that lands mid-read is read again after, not dropped.
+			if (busy) {
+				again = true;
+				return;
+			}
 			busy = true;
 			try {
 				const now = await host.fingerprint!(file);
@@ -241,6 +251,10 @@ export class Waiter<F> {
 				// a failed read or open leaves the copy on screen; the timeout ends the wait
 			} finally {
 				busy = false;
+				if (again) {
+					again = false;
+					void check();
+				}
 			}
 		};
 		p.disposers.push(host.watchModify!(file, () => void check()));
@@ -264,6 +278,11 @@ export class Waiter<F> {
 	/** Resolves true once the file is indexed, false after `ms` or when the wait ends. */
 	private indexed(p: Pending, file: F, ms: number): Promise<boolean> {
 		const { host } = this;
+		// Indexing may have finished while the note opened.
+		if (host.indexed(file)) {
+			this.options.onStep?.("indexed");
+			return Promise.resolve(true);
+		}
 		return new Promise((resolve) => {
 			const done = (ok: boolean) => {
 				off();

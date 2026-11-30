@@ -29,7 +29,7 @@ export function fastPullRows(plugin: SyncOpenPlugin): { name: string; desc: stri
 			render: (s) =>
 				s.addText((t) =>
 					t
-						.setPlaceholder("https://")
+						.setPlaceholder("Server URL")
 						.setValue(cfg().url)
 						.onChange((v) => plugin.setFastPull({ ...cfg(), url: v })),
 				),
