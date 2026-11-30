@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Release VERSION: bump manifest, versions.json and package.json, run every check, build,
 # commit, tag VERSION (no "v": Obsidian and BRAT match the tag to manifest.json), publish a
-# GitHub release with main.js and manifest.json, then download both logged out and compare
-# them byte for byte with the local build.
+# GitHub release with main.js, manifest.json and styles.css, then download them logged out and compare
+# each byte for byte with the local build.
 #
 #   scripts/release.sh 0.1.1
 #   NOTES="What changed." scripts/release.sh 0.1.1
@@ -18,7 +18,7 @@ cd "$(dirname "$0")/.."
 v=${1:?usage: scripts/release.sh VERSION}
 [[ "$v" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "version must be x.y.z" >&2; exit 2; }
 [ -z "$(git status --porcelain)" ] || { echo "working tree not clean" >&2; exit 1; }
-assets=(main.js manifest.json)
+assets=(main.js manifest.json styles.css)
 
 # Authorship: one identity across history.
 author=${AUTHOR:-$(git log --reverse --format='%an <%ae>' | head -1)}

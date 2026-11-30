@@ -46,7 +46,7 @@ if (existsSync("main.js")) {
 // The repo holds the plugin, its tests, docs and scripts, and nothing else: no tool output,
 // notes or receipts, now or in the history that gets pushed.
 const git = (...a) => execFileSync("git", a, { encoding: "utf8" });
-const ROOT = new Set([".gitignore", "AGENTS.md", "LICENSE", "README.md", "esbuild.config.mjs", "eslint.config.mjs", "manifest.json", "package-lock.json", "package.json", "tsconfig.json", "version-bump.mjs", "versions.json", "vitest.config.ts"]);
+const ROOT = new Set([".gitignore", "AGENTS.md", "LICENSE", "README.md", "styles.css", "esbuild.config.mjs", "eslint.config.mjs", "manifest.json", "package-lock.json", "package.json", "tsconfig.json", "version-bump.mjs", "versions.json", "vitest.config.ts"]);
 const allowed = (f) => ROOT.has(f) || /^(src|tests|docs|scripts)\//.test(f);
 if (existsSync(".git")) {
 	for (const f of git("ls-files").split("\n").filter(Boolean)) check(allowed(f), `${f}: not a plugin file, keep it out of git`);

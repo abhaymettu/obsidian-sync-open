@@ -9,7 +9,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 [ $# -gt 0 ] || { echo "usage: $0 VAULT [HOST:VAULT]..." >&2; exit 2; }
-for f in main.js manifest.json; do [ -f "$f" ] || { echo "missing $f: run npm run build" >&2; exit 1; }; done
+for f in main.js manifest.json styles.css; do [ -f "$f" ] || { echo "missing $f: run npm run build" >&2; exit 1; }; done
 id=$(node -p 'require("./manifest.json").id')
 
 enable_py='
@@ -30,11 +30,11 @@ for t in "$@"; do
 	if [[ "$t" == *:* && ! -d "$t" ]]; then
 		host=${t%%:*}; vault=${t#*:}
 		ssh "$host" "mkdir -p \"$vault/.obsidian/plugins/$id\""
-		scp -q main.js manifest.json "$host:$vault/.obsidian/plugins/$id/"
+		scp -q main.js manifest.json styles.css "$host:$vault/.obsidian/plugins/$id/"
 		ssh "$host" "python3 -c '$enable_py' \"$vault/.obsidian\" \"$id\""
 	else
 		mkdir -p "$t/.obsidian/plugins/$id"
-		cp main.js manifest.json "$t/.obsidian/plugins/$id/"
+		cp main.js manifest.json styles.css "$t/.obsidian/plugins/$id/"
 		python3 -c "$enable_py" "$t/.obsidian" "$id"
 	fi
 	echo "installed $id $(node -p 'require("./manifest.json").version') in $t"

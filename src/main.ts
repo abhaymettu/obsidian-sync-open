@@ -1,4 +1,4 @@
-import { MarkdownView, Notice, Plugin, requestUrl, type ObsidianProtocolData, type TFile } from "obsidian";
+import { MarkdownView, Modal, Notice, Plugin, Setting, requestUrl, type App, type ObsidianProtocolData, type TFile } from "obsidian";
 import { FastPull, parseConfig, type FastPullConfig, type Http } from "./fastpull";
 import { ObsidianHost } from "./host";
 import { SyncNudger } from "./nudge";
@@ -23,6 +23,29 @@ const http: Http = async ({ url, headers }) => {
 	}
 	return { status: res.status, json };
 };
+
+/** Resolves true only on the "Use" button. */
+function confirmServer(app: App, url: string): Promise<boolean> {
+	return new Promise((resolve) => {
+		let used = false;
+		const modal = new Modal(app);
+		modal.setTitle("Use this fast-pull server?");
+		modal.contentEl.createEl("p", { text: new URL(url).host });
+		new Setting(modal.contentEl)
+			.addButton((b) => b.setButtonText("Cancel").onClick(() => modal.close()))
+			.addButton((b) =>
+				b
+					.setButtonText("Use")
+					.setCta()
+					.onClick(() => {
+						used = true;
+						modal.close();
+					}),
+			);
+		modal.onClose = () => resolve(used);
+		modal.open();
+	});
+}
 
 export default class SyncOpenPlugin extends Plugin {
 	settings: Settings = { ...DEFAULT_SETTINGS };
@@ -194,6 +217,8 @@ export default class SyncOpenPlugin extends Plugin {
 			new Notice("This setup link is missing its server or code");
 			return;
 		}
+		// A link can come from anyone: the person confirms the server before it sees their links.
+		if (!(await confirmServer(this.app, url))) return;
 		try {
 			const res = await requestUrl({ url: `${url}/v1/pair?code=${encodeURIComponent(code)}`, throw: false });
 			const token = res.status === 200 ? (res.json as { token?: unknown }).token : null;
