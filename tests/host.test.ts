@@ -247,20 +247,32 @@ describe("ObsidianHost.open from a preview", () => {
 		expect(restoredBy).toEqual([cap]);
 	});
 
-	it("waits for a touch on the copy to end before swapping, even when the file lands while the copy is still mounting", async () => {
-		const cap = { line: 42, key: "measured", offset: 120, scrolled: true, atSubpath: false };
-		const { app, calls } = scrolledPreview(cap);
-		const host = new ObsidianHost(app, undefined, undefined, undefined, () => undefined);
-		await host.preview(latest, "#Today", "current", false);
-		const leaf = (app as unknown as { workspace: { getLeaf: () => { view: PreviewView } } }).workspace.getLeaf();
+	it("waits on the copy's gate even when asked while the copy is still mounting, and can be dropped", async () => {
+		const { app } = scrolledPreview(null);
+		const host = new ObsidianHost(app);
+		const leaf = (app as unknown as { workspace: { getLeaf: () => { view: PreviewView | null } } }).workspace.getLeaf();
 		vi.stubGlobal("window", globalThis);
+		const shown = host.preview(latest, "", "current", false);
+		let idled = false;
+		void host.idle().then(() => (idled = true));
+		while (!leaf.view) await Promise.resolve();
 		leaf.view.gate.down("touch");
-		const opened = host.open(file as never, "#Today", "current");
+		await shown;
 		await new Promise((r) => setTimeout(r, 20));
-		expect(calls).toEqual([]);
+		expect(idled).toBe(false);
 		leaf.view.gate.up("touch");
-		await opened;
-		expect(calls).toEqual([{ active: true, eState: { scroll: 42 } }]);
+		await new Promise((r) => setTimeout(r, 0));
+		expect(idled).toBe(true);
+		// dropped while it waits on the gate: it ends at once and leaves no timer
+		leaf.view.gate.down("touch");
+		let drop: () => void = () => undefined;
+		let ended = false;
+		void host.idle((d) => (drop = d)).then(() => (ended = true));
+		await new Promise((r) => setTimeout(r, 0));
+		expect(ended).toBe(false);
+		drop();
+		await new Promise((r) => setTimeout(r, 0));
+		expect(ended).toBe(true);
 		vi.unstubAllGlobals();
 	});
 
