@@ -40,4 +40,6 @@ npm run check    # tsc, eslint with zero warnings, vitest, scripts/check-guideli
 
 A change to waiting, opening or the preview also needs a run in a real Obsidian: a link to a missing note, the note written into the vault folder a few seconds later, and a cold start with the link passed at launch.
 
+A change to `styles.css` or to the preview's header needs `npm run build && OBSIDIAN=<obsidian binary> node scripts/check-pill.mjs`: it opens a copy in a real Obsidian, desktop and phone layout, and checks that the pill sits inside the leaf, clear of the header, the status bar and the floating tab bar, and that the tab carries the note's name. Obsidian's CSS variables differ between versions and form factors (1.15.1 sets the navbar ones only under `.is-mobile`), so a style can be valid and still put the pill off screen.
+
 `npm run check` runs in node with no DOM, so it never runs `src/anchor.ts` or the preview's DOM code. A change to the swap needs the real-Obsidian swap cases too: the copy scrolled, at the top and at a link's heading, in desktop and phone layouts, measuring the reading position before and after and any blank frames.

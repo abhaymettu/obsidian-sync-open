@@ -119,13 +119,15 @@ export class PreviewView extends ItemView {
 	}
 
 	async onOpen(): Promise<void> {
-		// A lift can land outside the copy; listen where it lands. Removed with the view.
+		// A lift can land outside the copy; listen where it lands, in the copy's own window. Removed with the view.
+		// Not activeWindow: that is whichever window had focus, and a lift in this one would go unheard until the cap.
+		const win = this.containerEl.win;
 		const lift = (e: TouchEvent) => e.touches.length === 0 && this.gate.up("touch");
-		this.registerDomEvent(activeWindow, "touchend", lift, { passive: true });
-		this.registerDomEvent(activeWindow, "touchcancel", lift, { passive: true });
+		this.registerDomEvent(win, "touchend", lift, { passive: true });
+		this.registerDomEvent(win, "touchcancel", lift, { passive: true });
 		const up = (e: PointerEvent) => this.gate.up(`p${e.pointerId}`);
-		this.registerDomEvent(activeWindow, "pointerup", up);
-		this.registerDomEvent(activeWindow, "pointercancel", up);
+		this.registerDomEvent(win, "pointerup", up);
+		this.registerDomEvent(win, "pointercancel", up);
 		await super.onOpen();
 	}
 
@@ -138,6 +140,10 @@ export class PreviewView extends ItemView {
 
 	async show(state: PreviewState): Promise<void> {
 		this.state = state;
+		// The leaf drew its tab and header before the copy arrived, as "Sync Open": name them for the note,
+		// as a file view does on load. Private API.
+		(this as unknown as { titleEl?: HTMLElement }).titleEl?.setText(this.getDisplayText());
+		(this.leaf as unknown as { updateHeader?: () => void }).updateHeader?.();
 		const lk = look(this.app);
 		const root = this.contentEl;
 		root.empty();
