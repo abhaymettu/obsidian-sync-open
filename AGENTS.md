@@ -39,3 +39,5 @@ npm run check    # tsc, eslint with zero warnings, vitest, scripts/check-guideli
 ```
 
 A change to waiting, opening or the preview also needs a run in a real Obsidian: a link to a missing note, the note written into the vault folder a few seconds later, and a cold start with the link passed at launch.
+
+`npm run check` runs in node with no DOM, so it never runs `src/anchor.ts` or the preview's DOM code. A change to the swap needs the real-Obsidian swap cases too: the copy scrolled, at the top and at a link's heading, in desktop and phone layouts, measuring the reading position before and after and any blank frames.

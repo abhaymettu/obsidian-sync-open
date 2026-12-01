@@ -152,6 +152,8 @@ export class ObsidianHost implements Host<TFile> {
 		const pv = this.previewLeaf;
 		this.previewLeaf = null;
 		const onPreview = pv && pv.view instanceof PreviewView && normalizePath(pv.view.path ?? "") === file.path;
+		// The waiter may have asked `idle` before the copy mounted: ask again, so a swap never lands mid-gesture.
+		if (onPreview) await (pv.view as PreviewView).gate.whenIdle();
 		const leaf = onPreview ? pv : this.app.workspace.getLeaf(paneArg(pane));
 		this.leaf = leaf;
 		// Where the person is reading the copy: the note opens there, not back at the heading or the top.

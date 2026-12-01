@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import type { App } from "obsidian";
 import { Events, Platform } from "./obsidian-stub";
 import { ObsidianHost, paneArg } from "../src/host";
@@ -245,6 +245,23 @@ describe("ObsidianHost.open from a preview", () => {
 		await host.open(file as never, "#Today", "current");
 		expect(calls).toEqual([{ active: true, eState: { scroll: 3 } }]);
 		expect(restoredBy).toEqual([cap]);
+	});
+
+	it("waits for a touch on the copy to end before swapping, even when the file lands while the copy is still mounting", async () => {
+		const cap = { line: 42, key: "measured", offset: 120, scrolled: true, atSubpath: false };
+		const { app, calls } = scrolledPreview(cap);
+		const host = new ObsidianHost(app, undefined, undefined, undefined, () => undefined);
+		await host.preview(latest, "#Today", "current", false);
+		const leaf = (app as unknown as { workspace: { getLeaf: () => { view: PreviewView } } }).workspace.getLeaf();
+		vi.stubGlobal("window", globalThis);
+		leaf.view.gate.down("touch");
+		const opened = host.open(file as never, "#Today", "current");
+		await new Promise((r) => setTimeout(r, 20));
+		expect(calls).toEqual([]);
+		leaf.view.gate.up("touch");
+		await opened;
+		expect(calls).toEqual([{ active: true, eState: { scroll: 42 } }]);
+		vi.unstubAllGlobals();
 	});
 
 	it("leaves an unscrolled copy with no heading at the top: the note opens at the top too", async () => {
