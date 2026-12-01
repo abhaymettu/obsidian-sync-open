@@ -109,16 +109,19 @@ export async function painted(view: NoteView, maxMs = 800): Promise<void> {
  */
 export function cover(leafEl: HTMLElement, viewEl: HTMLElement): () => void {
 	const scroller = viewEl.querySelector(".sync-open-preview-body");
+	const top = scroller?.scrollTop ?? 0;
 	const wrap = leafEl.createDiv({ cls: "sync-open-cover" });
 	const copy = viewEl.cloneNode(true) as HTMLElement;
 	wrap.appendChild(copy);
 	const sc = copy.querySelector(".sync-open-preview-body");
-	if (scroller && sc) sc.scrollTop = scroller.scrollTop;
+	if (sc) sc.scrollTop = top;
 	let gone = false;
 	// Obsidian empties the leaf when it puts the new view in: keep the cover on top until lifted.
 	const keep = new MutationObserver(() => {
-		if (!gone && !wrap.isConnected) leafEl.appendChild(wrap);
-		else if (!gone && leafEl.lastElementChild !== wrap) leafEl.appendChild(wrap);
+		if (gone || (wrap.isConnected && leafEl.lastElementChild === wrap)) return;
+		leafEl.appendChild(wrap);
+		// Re-inserting drops the scroll offset: put the copy back where the person was reading.
+		if (sc) sc.scrollTop = top;
 	});
 	keep.observe(leafEl, { childList: true });
 	const lift = () => {
