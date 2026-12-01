@@ -2,7 +2,7 @@ import { Notice, Platform, normalizePath, type App, type EventRef, type PaneType
 import { sha256Hex, type FastPull, type FetchResult, type Latest } from "./fastpull";
 import { painted, restoreScroll } from "./anchor";
 import { PREVIEW_VIEW, PreviewView } from "./preview";
-import { openState, type Capture } from "./swap";
+import { aligns, openState, type Capture } from "./swap";
 import { candidatePaths, type PaneMode, type Target } from "./target";
 import type { Host, NoticeHandle, Timers } from "./waiter";
 
@@ -163,8 +163,9 @@ export class ObsidianHost implements Host<TFile> {
 			await leaf.openFile(file, eState ? { active: true, eState } : { active: true });
 			// Line the note up with the copy: where the person scrolled, or the heading where the copy showed it.
 			// An unscrolled copy with no heading sits at the top, as the note does.
-			this.aligned = !!cap && (cap.scrolled || !!subpath);
-			if (cap && this.aligned) await this.restore(leaf, cap, () => lift?.());
+			this.aligned = false;
+			// A failed line-up (null) leaves the late-index jump to the heading free to run.
+			if (cap && aligns(cap)) this.aligned = (await this.restore(leaf, cap, () => lift?.())) !== null;
 			else if (lift) await painted(leaf.view);
 		} finally {
 			lift?.();

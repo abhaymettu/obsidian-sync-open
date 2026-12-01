@@ -199,7 +199,7 @@ describe("ObsidianHost.preview", () => {
 
 describe("ObsidianHost.open from a preview", () => {
 	/** A leaf showing the server's copy, scrolled or not, that becomes the note on openFile. */
-	function scrolledPreview(cap: { line: number | null; key: string; offset: number; scrolled: boolean } | null) {
+	function scrolledPreview(cap: { line: number | null; key: string; offset: number; scrolled: boolean; atSubpath: boolean } | null) {
 		const calls: unknown[] = [];
 		const restored: unknown[] = [];
 		const leaf = {
@@ -226,7 +226,7 @@ describe("ObsidianHost.open from a preview", () => {
 	const file = { path: "Daily/Brief.md" };
 
 	it("opens the note where the person scrolled the copy to, not at the link's heading or the top", async () => {
-		const cap = { line: 42, key: "measured", offset: 120, scrolled: true };
+		const cap = { line: 42, key: "measured", offset: 120, scrolled: true, atSubpath: false };
 		const { app, calls } = scrolledPreview(cap);
 		const host = new ObsidianHost(app, undefined, undefined, undefined, (_leaf, c) => restoredBy.push(c));
 		const restoredBy: unknown[] = [];
@@ -237,18 +237,18 @@ describe("ObsidianHost.open from a preview", () => {
 	});
 
 	it("opens at the link's heading when the copy was not scrolled, and lines it up where the copy showed it", async () => {
-		const cap = { line: 3, key: "today", offset: 0, scrolled: false };
+		const cap = { line: 3, key: "today", offset: 0, scrolled: false, atSubpath: true };
 		const { app, calls } = scrolledPreview(cap);
 		const restoredBy: unknown[] = [];
 		const host = new ObsidianHost(app, undefined, undefined, undefined, (_leaf, c) => restoredBy.push(c));
 		await host.preview(latest, "#Today", "current", false);
 		await host.open(file as never, "#Today", "current");
-		expect(calls).toEqual([{ active: true, eState: { subpath: "#Today" } }]);
+		expect(calls).toEqual([{ active: true, eState: { scroll: 3 } }]);
 		expect(restoredBy).toEqual([cap]);
 	});
 
 	it("leaves an unscrolled copy with no heading at the top: the note opens at the top too", async () => {
-		const { app, calls } = scrolledPreview({ line: 9, key: "intro", offset: 300, scrolled: false });
+		const { app, calls } = scrolledPreview({ line: 9, key: "intro", offset: 300, scrolled: false, atSubpath: false });
 		const restoredBy: unknown[] = [];
 		const host = new ObsidianHost(app, undefined, undefined, undefined, (_leaf, c) => restoredBy.push(c));
 		await host.preview(latest, "", "current", false);
@@ -258,7 +258,7 @@ describe("ObsidianHost.open from a preview", () => {
 	});
 
 	it("does not jump to the heading again after a late index once the note is lined up with the copy", async () => {
-		const cap = { line: 42, key: "measured", offset: 120, scrolled: true };
+		const cap = { line: 42, key: "measured", offset: 120, scrolled: true, atSubpath: false };
 		const { app } = scrolledPreview(cap);
 		const host = new ObsidianHost(app, undefined, undefined, undefined, () => undefined);
 		await host.preview(latest, "#Today", "current", false);
@@ -268,6 +268,31 @@ describe("ObsidianHost.open from a preview", () => {
 		(leaf as unknown as { setEphemeralState: (s: unknown) => void }).setEphemeralState = (s) => states.push(s);
 		host.reveal(file as never, "#Today");
 		expect(states).toEqual([]);
+	});
+
+	it("leaves a heading the copy could not find to Obsidian, and lets the late-index jump run", async () => {
+		const { app, calls } = scrolledPreview({ line: 0, key: "top", offset: 40, scrolled: false, atSubpath: false });
+		const host = new ObsidianHost(app, undefined, undefined, undefined, () => 0);
+		await host.preview(latest, "#^block", "current", false);
+		await host.open(file as never, "#^block", "current");
+		expect(calls).toEqual([{ active: true, eState: { subpath: "#^block" } }]);
+		const leaf = (app as unknown as { workspace: { getLeaf: () => { view: unknown } } }).workspace.getLeaf();
+		const states: unknown[] = [];
+		(leaf as unknown as { setEphemeralState: (s: unknown) => void }).setEphemeralState = (s) => states.push(s);
+		host.reveal(file as never, "#^block");
+		expect(states).toEqual([{ subpath: "#^block" }]);
+	});
+
+	it("lets the late-index jump run when lining up failed", async () => {
+		const { app } = scrolledPreview({ line: 42, key: "measured", offset: 120, scrolled: true, atSubpath: false });
+		const host = new ObsidianHost(app, undefined, undefined, undefined, () => null);
+		await host.preview(latest, "#Today", "current", false);
+		await host.open(file as never, "#Today", "current");
+		const leaf = (app as unknown as { workspace: { getLeaf: () => { view: unknown } } }).workspace.getLeaf();
+		const states: unknown[] = [];
+		(leaf as unknown as { setEphemeralState: (s: unknown) => void }).setEphemeralState = (s) => states.push(s);
+		host.reveal(file as never, "#Today");
+		expect(states).toEqual([{ subpath: "#Today" }]);
 	});
 
 	it("idles at once with no copy on screen, and waits on the copy's own gate when there is one", async () => {

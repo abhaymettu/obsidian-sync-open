@@ -78,6 +78,8 @@ export class PreviewView extends ItemView {
 	private blocks: Block[] = [];
 	/** Where the view sat after opening at the link's heading; moving from it is the person's scroll. */
 	private openedAt = 0;
+	/** The preview found the link's heading and opened at it. */
+	private atSubpath = false;
 	private lastTop = 0;
 	onOpenLocal: ((path: string) => void) | null = null;
 	/** Whether the copy is being touched or scrolled. */
@@ -201,7 +203,7 @@ export class PreviewView extends ItemView {
 			btn.addEventListener("click", () => this.onOpenLocal?.(state.latest.path));
 		}
 
-		this.scrollTo(sizer, state.subpath);
+		this.atSubpath = this.scrollTo(sizer, state.subpath);
 		this.openedAt = this.lastTop = scroller.scrollTop;
 		this.listen(scroller);
 	}
@@ -292,7 +294,7 @@ export class PreviewView extends ItemView {
 			if (!best || Math.abs(y - eye) < Math.abs(best.y - eye)) best = { b, y };
 		}
 		if (!best) return null;
-		return { line: best.b.line, key: best.b.key, offset: best.y - box.top, scrolled: Math.abs(sc.scrollTop - this.openedAt) > 1 };
+		return { line: best.b.line, key: best.b.key, offset: best.y - box.top, scrolled: Math.abs(sc.scrollTop - this.openedAt) > 1, atSubpath: this.atSubpath };
 	}
 
 	/** Lays a still copy of this view over its leaf for the swap; returns what lifts it, or null off screen. */
@@ -303,10 +305,13 @@ export class PreviewView extends ItemView {
 		return cover(leafEl, viewEl);
 	}
 
-	private scrollTo(body: HTMLElement, subpath: string): void {
-		if (!subpath.startsWith("#") || subpath.startsWith("#^")) return;
-		const want = subpath.slice(1).trim().toLowerCase();
-		const h = Array.from(body.querySelectorAll("h1, h2, h3, h4, h5, h6")).find((el) => (el.textContent ?? "").trim().toLowerCase() === want);
+	/** Opens at the link's heading, matched as `norm` reads it (links drop some punctuation). True if found. */
+	private scrollTo(body: HTMLElement, subpath: string): boolean {
+		if (!subpath.startsWith("#") || subpath.startsWith("#^")) return false;
+		const want = norm(subpath.slice(1).split("#").pop() ?? "");
+		if (!want) return false;
+		const h = Array.from(body.querySelectorAll("h1, h2, h3, h4, h5, h6")).find((el) => norm(el.textContent ?? "") === want);
 		h?.scrollIntoView({ block: "start" });
+		return !!h;
 	}
 }

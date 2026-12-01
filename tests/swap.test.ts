@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { IDLE_CAP_MS, IDLE_MS, IdleGate, blankBefore, findBlock, mapBlocks, norm, openState, propertyRows, sourceBlocks, splitFrontmatter } from "../src/swap";
+import { IDLE_CAP_MS, IDLE_MS, IdleGate, aligns, blankBefore, findBlock, mapBlocks, norm, openState, propertyRows, sourceBlocks, splitFrontmatter } from "../src/swap";
 
 describe("splitFrontmatter", () => {
 	it("splits YAML from the body and says on which line the body starts", () => {
@@ -73,6 +73,11 @@ describe("sourceBlocks and mapBlocks", () => {
 		expect(mapBlocks(els, sourceBlocks(body))).toEqual([1, 3, 6, null, 10, 13, 14]);
 	});
 
+	it("reads one-line $$ math as one block, not an open fence", () => {
+		expect(sourceBlocks("$$x^2$$\n\nAfter the math").map((b) => b.line)).toEqual([0, 2]);
+		expect(sourceBlocks("$$\nx^2\n$$\n\nAfter").map((b) => b.line)).toEqual([0, 4]);
+	});
+
 	it("does not match a later block out of order", () => {
 		const blocks = sourceBlocks("# Alpha\n\n# Beta\n\n# Gamma");
 		expect(mapBlocks([norm("Beta"), norm("Alpha"), norm("Gamma")], blocks)).toEqual([2, null, 4]);
@@ -103,15 +108,19 @@ describe("blankBefore", () => {
 });
 
 describe("openState", () => {
-	const cap = { line: 42, key: "measured", offset: 120, scrolled: true };
+	const cap = { line: 42, key: "measured", offset: 120, scrolled: true, atSubpath: false };
 
 	it("keeps where the person scrolled to, over the link's heading", () => {
 		expect(openState("#Today", cap)).toEqual({ scroll: 42 });
 		expect(openState("", cap)).toEqual({ scroll: 42 });
 	});
 
-	it("opens at the link's heading, or the top, when the person has not scrolled", () => {
-		expect(openState("#Today", { ...cap, scrolled: false })).toEqual({ subpath: "#Today" });
+	it("opens at the line the copy showed for the link's heading, so a late index cannot leave it at the top", () => {
+		expect(openState("#Today", { ...cap, scrolled: false, atSubpath: true })).toEqual({ scroll: 42 });
+	});
+
+	it("leaves the heading to Obsidian when the copy could not find it, and the top to the top", () => {
+		expect(openState("#^block", { ...cap, scrolled: false })).toEqual({ subpath: "#^block" });
 		expect(openState("", { ...cap, scrolled: false })).toBeNull();
 		expect(openState("#^block", null)).toEqual({ subpath: "#^block" });
 		expect(openState("", null)).toBeNull();
@@ -119,6 +128,16 @@ describe("openState", () => {
 
 	it("falls back to the heading when the scrolled-to block has no source line", () => {
 		expect(openState("#Today", { ...cap, line: null })).toEqual({ subpath: "#Today" });
+	});
+});
+
+describe("aligns", () => {
+	it("lines the note up only where the copy was scrolled or sat at the link's heading", () => {
+		const cap = { line: 1, key: "x", offset: 0, scrolled: false, atSubpath: false };
+		expect(aligns(null)).toBe(false);
+		expect(aligns(cap)).toBe(false);
+		expect(aligns({ ...cap, scrolled: true })).toBe(true);
+		expect(aligns({ ...cap, atSubpath: true })).toBe(true);
 	});
 });
 

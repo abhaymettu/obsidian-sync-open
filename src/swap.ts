@@ -148,6 +148,13 @@ export function sourceBlocks(body: string): SourceBlock[] {
 			} else cur!.text.push(l);
 			return;
 		}
+		// Math opened and closed on one line is a block of its own, not an open fence.
+		if (/^\s*\$\$.*\S.*\$\$\s*$/.test(l)) {
+			close();
+			cur = { line: i, text: [l.replace(/\$\$/g, "")] };
+			close();
+			return;
+		}
 		const f = /^\s*(`{3,}|~{3,}|\$\$)/.exec(l);
 		if (f) {
 			close();
@@ -235,11 +242,22 @@ export interface Capture {
 	offset: number;
 	/** Whether the person moved the preview from where it opened. */
 	scrolled: boolean;
+	/** Whether the preview opened at the link's heading (it found the heading). */
+	atSubpath: boolean;
 }
 
-/** The note's ephemeral state for the swap: where the person scrolled, else the link's heading. */
+/** Whether the note should be lined up with the copy: it was scrolled, or it sat at the link's heading. */
+export function aligns(cap: Capture | null): boolean {
+	return !!cap && (cap.scrolled || cap.atSubpath);
+}
+
+/**
+ * The note's ephemeral state for the swap: the source line the copy showed, when it was scrolled
+ * or sat at the link's heading (a line, not the heading, so a late index cannot leave it at the
+ * top); else the heading for Obsidian to find; else nothing, the top.
+ */
 export function openState(subpath: string, cap: Capture | null): { scroll: number } | { subpath: string } | null {
-	if (cap?.scrolled && cap.line !== null) return { scroll: cap.line };
+	if (cap && aligns(cap) && cap.line !== null) return { scroll: cap.line };
 	return subpath ? { subpath } : null;
 }
 
