@@ -166,9 +166,22 @@ export class ObsidianHost implements Host<TFile> {
 			// Line the note up with the copy: where the person scrolled, or the heading where the copy showed it.
 			// An unscrolled copy with no heading sits at the top, as the note does.
 			this.aligned = false;
-			// A failed line-up (null) leaves the late-index jump to the heading free to run.
-			if (cap && aligns(cap)) this.aligned = (await this.restore(leaf, cap, () => lift?.())) !== null;
-			else if (lift) await painted(leaf.view);
+			// The note counts as opened once it is lined up (or the line-up ends); the line-up keeps
+			// settling behind it, so the timeline does not count that settling as opening.
+			if (cap && aligns(cap)) {
+				let shown: () => void = () => undefined;
+				const lined = new Promise<null>((r) => (shown = () => r(null)));
+				const run = Promise.resolve(
+					this.restore(leaf, cap, () => {
+						lift?.();
+						shown();
+					}),
+				).catch(() => null);
+				const out = await Promise.race([run.then((e) => ({ e })), lined]);
+				this.aligned = out ? out.e !== null : true;
+				// A failed line-up (null) leaves the late-index jump to the heading free to run.
+				if (!out) void run.then((e) => e === null && (this.aligned = false));
+			} else if (lift) await painted(leaf.view);
 		} finally {
 			lift?.();
 		}

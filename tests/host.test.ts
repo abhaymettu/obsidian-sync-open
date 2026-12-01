@@ -312,6 +312,26 @@ describe("ObsidianHost.open from a preview", () => {
 		expect(states).toEqual([{ subpath: "#Today" }]);
 	});
 
+	it("counts the note as opened once it is lined up, while the line-up keeps settling behind it", async () => {
+		const { app } = scrolledPreview({ line: 42, key: "measured", offset: 120, scrolled: true, atSubpath: false });
+		let settle: (e: number | null) => void = () => undefined;
+		const host = new ObsidianHost(app, undefined, undefined, undefined, (_leaf, _cap, ready) => {
+			ready();
+			return new Promise<number | null>((r) => (settle = r));
+		});
+		await host.preview(latest, "#Today", "current", false);
+		let opened = false;
+		void host.open(file as never, "#Today", "current").then(() => (opened = true));
+		await new Promise((r) => setTimeout(r, 20));
+		expect(opened).toBe(true);
+		const leaf = (app as unknown as { workspace: { getLeaf: () => { view: unknown } } }).workspace.getLeaf();
+		const states: unknown[] = [];
+		(leaf as unknown as { setEphemeralState: (s: unknown) => void }).setEphemeralState = (s) => states.push(s);
+		host.reveal(file as never, "#Today");
+		expect(states).toEqual([]);
+		settle(0);
+	});
+
 	it("idles at once with no copy on screen, and waits on the copy's own gate when there is one", async () => {
 		const { app } = scrolledPreview(null);
 		const host = new ObsidianHost(app);
