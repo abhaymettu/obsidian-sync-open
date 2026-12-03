@@ -65,3 +65,8 @@ for f in "${assets[@]}"; do
 	cmp -s "$f" "$tmp/$f" || { echo "$f: downloaded copy differs from the local build" >&2; exit 1; }
 	echo "  sha256 $(sha256sum "$f" | cut -d' ' -f1) matches"
 done
+
+# Ask community.obsidian.md to pick up the release now; a no-op where the tool is not installed.
+if command -v obsidian-community-rescan >/dev/null; then
+	obsidian-community-rescan sync-open || echo "WARN: community.obsidian.md rescan skipped" >&2
+fi
